@@ -1,0 +1,42 @@
+{
+  "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "cli": { "analytics": false },
+  "projects": {
+    "hm-angular": {
+      "projectType": "application",
+      "root": "",
+      "sourceRoot": "src",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "src/main.ts",
+            "index": "src/index.html",
+            "tsConfig": "tsconfig.json",
+            "outputPath": "dist/hm-angular",
+            "assets": [
+              { "glob": "**/*", "input": "src/assets", "output": "assets" }
+            ],
+            "styles": ["src/styles/styles.css", "src/styles/entry.css", "src/styles/partners.css", "src/factory.css"]
+          },
+          "configurations": {
+            "development": { "optimization": false, "sourceMap": true },
+            "production": { "outputHashing": "all" }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": {
+            "buildTarget": "hm-angular:build:development",
+            "proxyConfig": "production-proxy.json",
+            "liveReload": true,
+            "hmr": true,
+            "poll": 1000
+          }
+        }
+      }
+    }
+  }
+}
