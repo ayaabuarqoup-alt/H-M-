@@ -1,0 +1,165 @@
+@let count = number();
+@if (canCreate() && orderProducts().length) {
+  <section class="panel" aria-labelledby="customer-order-create-title">
+    <div class="panel-heading"><h2 id="customer-order-create-title">{{ t('إنشاء طلب بيع') }}</h2></div>
+    @let increment = orderCurrency() === 'JOD' ? 0.001 : 0.01;
+    <form id="customer-order-create" class="area-form fields" #orderForm (submit)="createOrder($event, orderForm)">
+      <label>{{ t('العميل') }}<input #saleCustomer name="customer" dir="auto" maxlength="80" list="sales-customer-directory" required></label>
+      @if (canAddCustomer()) {
+        <button type="button" class="button outline" [disabled]="busy()" (click)="customerError.set(false); customerDialog.showModal()">{{ t('إضافة زبون') }}</button>
+      }
+      <datalist id="sales-customer-directory">
+        @for (customer of customers(); track customer) { <option [value]="customer"></option> }
+      </datalist>
+      <label>{{ t('الصنف') }}
+        <select name="product" required>
+          <option value="">{{ t('اختاري الصنف') }}</option>
+          @for (item of orderProducts(); track item.id) { <option [value]="item.id">{{ product(item.id) }} · {{ item.id }}</option> }
+        </select>
+      </label>
+      <label>{{ t('الكمية المطلوبة') }}<input name="quantity" type="number" min="1" max="1000000" step="1" required></label>
+      <label>{{ t('إجمالي البيع') }}<input name="total" type="number" [min]="increment" max="1000000" [step]="increment" required></label>
+      <label>{{ t('العملة') }}
+        <select name="currency" #saleCurrency [value]="orderCurrency()" (change)="changeCurrency(saleCurrency.value)">
+          @for (currency of orderCurrencies(); track currency) { <option [value]="currency">{{ currencyLabel(currency) }}</option> }
+        </select>
+      </label>
+      <button type="submit" class="button primary" [disabled]="busy()">{{ t('حفظ طلب البيع') }}</button>
+      @if (enableDrafts()) { <button type="submit" value="draft" class="button outline" [disabled]="busy()">حفظ كمسودة</button> }
+    </form>
+    <dialog #customerDialog (cancel)="busy() && $event.preventDefault()">
+      <h3>{{ t('إضافة زبون') }}</h3>
+      @if (customerError()) { <p role="alert">{{ t('تعذّر إضافة الزبون. تحققي من الاسم أو اختاريه من القائمة إذا كان مسجّلًا.') }}</p> }
+      <form class="area-form fields" (submit)="addCustomer($event, newCustomerName, saleCustomer, customerDialog)">
+        <label>{{ t('اسم الزبون') }}<input #newCustomerName dir="auto" maxlength="80" required autofocus></label>
+        <button type="submit" class="button primary" [disabled]="busy()">{{ t('إضافة زبون') }}</button>
+        <button type="button" class="button outline" [disabled]="busy()" (click)="customerDialog.close()">{{ t('إلغاء') }}</button>
+      </form>
+    </dialog>
+  </section>
+}
+<section class="panel" aria-labelledby="order-preview-title">
+  <div class="panel-heading">
+    <div>
+      <h2 id="order-preview-title">{{ t('جاهزية الطلبات للتسليم') }}</h2>
+      <p>{{ t('تابعي الكمية المطلوبة والمحجوزة وما تبقّى من الإنتاج.') }}</p>
+    </div>
+    <button type="button" class="button outline" (click)="refresh.emit()">{{ t('تحديث الطلبات') }}</button>
+  </div>
+  @if (enableFilters()) { <hm-order-filters [filters]="filters" [statuses]="saleStatuses" partyLabel="العميل" [t]="filterTranslation"/> }
+  <div class="table-wrap">
+    @if (visibleOrders().length) {
+      <table>
+        <thead><tr>
+          <th scope="col">{{ t('رقم الطلب') }}</th>
+          @if (showCustomer()) { <th scope="col">{{ t('العميل') }}</th> }
+          <th scope="col">{{ t('الصنف') }}</th>
+          <th scope="col">{{ t('الكمية المطلوبة') }}</th>
+          <th scope="col">{{ t('الكمية المحجوزة') }}</th>
+          <th scope="col">{{ t('المتبقي للإنتاج') }}</th>
+          <th scope="col">{{ t('الحالة') }}</th>
+        </tr></thead>
+        <tbody>
+          @for (order of visibleOrders(); track order.id) {
+            @let phase = status(order);
+            <tr [attr.data-customer-order]="order.id">
+              <td><span aria-hidden="true" class="compact-cell-label">{{ t('رقم الطلب') }}</span>
+                <button type="button" class="text-button" dir="ltr" (click)="openDetails(order.id, detail)">SO-{{ order.id }}</button>
+              </td>
+              @if (showCustomer()) {
+                <td><span aria-hidden="true" class="compact-cell-label">{{ t('العميل') }}</span><bdi>{{ order.customer }}</bdi></td>
+              }
+              <td><span aria-hidden="true" class="compact-cell-label">{{ t('الصنف') }}</span>{{ product(order.product) }}</td>
+              <td data-order-quantity><span aria-hidden="true" class="compact-cell-label">{{ t('الكمية المطلوبة') }}</span>{{ count.format(order.quantity) }}</td>
+              <td data-order-reserved><span aria-hidden="true" class="compact-cell-label">{{ t('الكمية المحجوزة') }}</span>{{ count.format(reserved(order)) }}</td>
+              <td data-order-shortage><span aria-hidden="true" class="compact-cell-label">{{ t('المتبقي للإنتاج') }}</span>{{ isOpen(order) ? count.format(shortage(order)) : '—' }}</td>
+              <td><span aria-hidden="true" class="compact-cell-label">{{ t('الحالة') }}</span><span class="badge" [class]="phase.tone">{{ t(phase.label) }}</span>
+                @if (enableFilters() && isOpen(order)) { <span class="badge supervisor">{{ t('تحتاج متابعة') }}</span> }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    } @else {
+      <p class="empty">{{ t(orders().length ? 'لا توجد طلبات مطابقة للفلاتر.' : 'لا توجد طلبات عملاء بعد.') }}</p>
+    }
+  </div>
+</section>
+
+<dialog #detail aria-labelledby="customer-order-details-title" (cancel)="busy() && $event.preventDefault()">
+  <div class="dialog-heading">
+    <h2 id="customer-order-details-title">{{ t('تفاصيل الطلب') }} @if (selected(); as order) { <bdi>SO-{{ order.id }}</bdi> }</h2>
+    @if (selected(); as order) {
+      <button type="button" class="button outline" [hmPrintRecord]="detail" [printTitle]="t('تفاصيل الطلب')" [printReference]="'SO-' + order.id">{{ t('طباعة / حفظ PDF') }}</button>
+    }
+    <button type="button" class="icon-button" [disabled]="busy()" [attr.aria-label]="t('إغلاق')" (click)="detail.close()">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  @if (feedback()) {
+    <p class="access-feedback" role="status" [attr.data-kind]="feedbackError() ? 'error' : 'success'">{{ feedback() }}</p>
+  }
+  @if (selected(); as order) {
+    <dl class="details">
+      @if (order.customer) { <div><dt>{{ t('العميل') }}</dt><dd><bdi>{{ order.customer }}</bdi></dd></div> }
+      <div><dt>{{ t('الصنف') }}</dt><dd>{{ product(order.product) }}</dd></div>
+      <div><dt>{{ t('الحالة') }}</dt><dd>{{ t(status(order).label) }}</dd></div>
+      <div><dt>{{ t('الكمية المطلوبة') }}</dt><dd>{{ count.format(order.quantity) }}</dd></div>
+      @if (enableProgress()) {
+        @let progress = deliveryProgress(order);
+        <div><dt>{{ t('الكمية المسلّمة') }}</dt><dd>{{ count.format(progress.completed) }} {{ t('قطعة') }}</dd></div>
+        <div><dt>{{ t('المتبقي للتسليم') }}</dt><dd>{{ count.format(progress.remaining) }} {{ t('قطعة') }}</dd></div>
+        <div><dt>{{ t('الإجراء التالي') }}</dt><dd>{{ t(progress.next) }}</dd></div>
+        <div><dt>{{ t('الدور على') }}</dt><dd>{{ t(progress.owner) }}</dd></div>
+      }
+      @if (order.currency && order.total != null) {
+        <div><dt>{{ t('إجمالي البيع') }}</dt><dd>{{ orderValue(order.total, order.currency) }}</dd></div>
+      }
+      <div><dt>{{ t('الكمية المحجوزة') }}</dt><dd>{{ count.format(reserved(order)) }}</dd></div>
+      <div><dt>{{ t('تم استلامه من الإنتاج') }}</dt><dd>{{ count.format(order.produced) }}</dd></div>
+      @if (isOpen(order)) {
+        <div><dt>{{ t('المتبقي للإنتاج') }}</dt><dd>{{ count.format(shortage(order)) }}</dd></div>
+      }
+      @if (linkedOrders().length) {
+        <div><dt>{{ t('أوامر التشغيل') }}</dt>
+          @for (work of linkedOrders(); track work.id) { <dd><bdi>MO-{{ work.id }}</bdi></dd> }
+        </div>
+      }
+    </dl>
+    @if (order.delivery; as delivery) {
+      <section class="production-step purchase-receipt-log" #deliveryDocument>
+        <h3>{{ t('سند التسليم') }}</h3>
+        <p><bdi>SO-{{ order.id }}</bdi> · {{ product(order.product) }} @if (order.customer) { · {{ order.customer }} }</p>
+        <ul><li>
+          <bdi>NS-{{ delivery.id }}</bdi><strong>{{ count.format(delivery.quantity) }} {{ t('قطعة') }}</strong>
+          <span>{{ t(shifts[delivery.shift]) }} · {{ date(delivery.recordedAt) }}</span>
+        </li></ul>
+        <button type="button" class="button outline" [hmPrintRecord]="deliveryDocument" [printTitle]="t('سند التسليم')" [printReference]="'NS-' + delivery.id">{{ t('طباعة / حفظ PDF') }}</button>
+      </section>
+    } @else if (canDeliver() && isOpen(order) && shortage(order) === 0) {
+      <form id="order-delivery-form" class="production-step production-receipt" (submit)="saveDelivery($event, order, deliveryShift.value)">
+        <h3>{{ t('سند التسليم') }}</h3>
+        <p>{{ t('تُسلّم كامل كمية الطلب، ويُسجّل السند بدون دفعة.') }}</p>
+        <label>{{ t('شفت التسليم') }}
+          <select #deliveryShift name="shift" required>
+            <option value="">{{ t('اختاري الشفت') }}</option>
+            <option value="morning">{{ t(shifts.morning) }}</option>
+            <option value="evening">{{ t(shifts.evening) }}</option>
+            <option value="night">{{ t(shifts.night) }}</option>
+          </select>
+        </label>
+        <button type="submit" class="button primary" [disabled]="busy()">{{ t('حفظ سند التسليم') }}</button>
+      </form>
+    }
+    @if (stock()?.[order.product]; as balance) {
+      <section class="production-step">
+        <h3>{{ t('رصيد الصنف في المخزون') }}</h3>
+        <dl class="material-totals">
+          <div><dt>{{ t('الرصيد الفعلي') }}</dt><dd data-delivery-on-hand>{{ count.format(balance.onHand) }}</dd></div>
+          <div><dt>{{ t('الكمية المحجوزة') }}</dt><dd>{{ count.format(balance.reserved) }}</dd></div>
+          <div><dt>{{ t('الكمية المتاحة') }}</dt><dd>{{ count.format(balance.available) }}</dd></div>
+        </dl>
+      </section>
+    }
+  }
+</dialog>

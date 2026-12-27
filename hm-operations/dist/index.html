@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="نموذج منصة H&M Group لإدارة عمليات المصنع ومتابعة مبيعات الشفت الليلي.">
+  <title>H&M Group — منصة العمليات</title>
+  <link rel="icon" href="assets/hm-logo.png">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="entry.css">
+  <link rel="stylesheet" href="partners.css">
+  <link rel="stylesheet" href="charts.css">
+  <script src="language.js" defer></script>
+  <script src="demo-data.js" defer></script>
+  <script src="currencies.js" defer></script>
+  <script src="shared-operations.js" defer></script>
+  <script src="entry.js" defer></script>
+  <script src="partners.js" defer></script>
+  <script src="orders.js" defer></script>
+  <script src="purchases.js" defer></script>
+  <script src="payables.js" defer></script>
+  <script src="receivables.js" defer></script>
+  <script src="work-materials.js" defer></script>
+  <script src="work-output-mass.js" defer></script>
+  <script src="work-orders.js" defer></script>
+  <script src="charts.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div id="gateway">
+    <header class="entry-header">
+      <a class="entry-brand" href="#welcome" aria-label="الصفحة الرئيسية">
+        <img src="assets/hm-logo.png" alt="" width="44" height="44">
+        <span><strong lang="en" dir="ltr">H&amp;M GROUP</strong><small>منصة إدارة المصنع</small></span>
+      </a>
+      <div class="preferences">
+        <button class="preference" type="button" data-language><span data-icon="globe"></span><span data-language-label lang="en" dir="auto">English</span></button>
+        <button class="preference theme-toggle" type="button" data-theme-toggle><span data-theme-icon></span><span data-theme-label></span></button>
+      </div>
+    </header>
+    <main class="entry-layout" id="entry-layout">
+      <section class="entry-content">
+        <div id="welcome-panel">
+          <p class="entry-kicker"><span></span>منصة عمليات المصنع</p>
+          <h1 id="welcome-title">أهلًا بك في<br><bdi lang="en">H&amp;M Group</bdi></h1>
+          <p class="entry-description">تابع مبيعات المصنع وحركة المخزون ومراجعات الشفت من مكان واحد.</p>
+          <div class="welcome-actions">
+            <a class="entry-primary" href="#access"><span data-icon="login"></span><span>الدخول إلى المنصة</span></a>
+            <a class="welcome-register" href="#register">إنشاء حساب</a>
+          </div>
+        </div>
+        <div id="auth-panel" hidden>
+          <a class="return-link" href="#welcome"><span data-icon="home"></span><span>الصفحة الرئيسية</span></a>
+          <h1 id="access-title">أهلًا بعودتك</h1>
+          <p class="entry-description" id="access-description">سجّل دخولك لمتابعة عمليات المصنع.</p>
+          <nav class="access-tabs" id="local-access-tabs" aria-label="خيارات الحساب">
+            <a href="#access" data-auth-tab="access">تسجيل الدخول</a>
+            <a href="#register" data-auth-tab="register">إنشاء حساب</a>
+          </nav>
+          <form class="access-form" id="access-form" autocomplete="off" novalidate>
+            <div class="access-field" id="account-name-field" hidden>
+              <label for="auth-name">الاسم الكامل</label>
+              <input name="name" id="auth-name" autocomplete="off" maxlength="80" disabled>
+              <p class="field-error" id="auth-name-error" hidden></p>
+            </div>
+            <div class="access-field">
+              <label for="auth-email">البريد الإلكتروني</label>
+              <input name="email" id="auth-email" type="email" autocomplete="off" maxlength="254" placeholder="name@example.com" dir="ltr" required>
+              <p class="field-error" id="auth-email-error" hidden></p>
+            </div>
+            <div class="access-field">
+              <label for="auth-password">كلمة المرور</label>
+              <div class="password-input">
+                <input name="password" id="auth-password" type="password" autocomplete="off" maxlength="128" dir="ltr" required>
+                <button type="button" class="password-toggle" data-password-toggle="password" aria-controls="auth-password" aria-label="إظهار كلمة المرور"></button>
+              </div>
+              <p class="field-hint" id="auth-password-hint" hidden>استخدم ٨ أحرف على الأقل.</p>
+              <p class="field-error" id="auth-password-error" hidden></p>
+            </div>
+            <div class="access-field" id="confirm-password-field" hidden>
+              <label for="auth-confirm">تأكيد كلمة المرور</label>
+              <div class="password-input">
+                <input name="confirm" id="auth-confirm" type="password" autocomplete="off" maxlength="128" dir="ltr" disabled>
+                <button type="button" class="password-toggle" data-password-toggle="confirm" aria-controls="auth-confirm" aria-label="إظهار تأكيد كلمة المرور"></button>
+              </div>
+              <p class="field-error" id="auth-confirm-error" hidden></p>
+            </div>
+            <p id="auth-feedback" class="access-feedback" role="status" hidden></p>
+            <button class="entry-primary" id="access-submit" type="submit"><span data-icon="login"></span><span id="access-submit-label">تسجيل الدخول</span></button>
+          </form>
+          <button type="button" class="button outline demo-access" id="demo-access"><span data-icon="flask"></span><span>الدخول التجريبي دون حساب</span></button>
+          <p class="auth-note" id="local-auth-note">استخدم بيانات وهمية للتجربة. تنتهي الحسابات المؤقتة عند تحديث الصفحة أو تسجيل الخروج.</p>
+          <div id="employee-demo-access" hidden>
+            <section class="demo-account-group" aria-labelledby="partner-account-title">
+              <h2 id="partner-account-title">حسابات الشريكين</h2>
+              <div class="demo-account-grid">
+                <button type="button" class="demo-account" data-demo-profile="production-partner"><span data-icon="factory"></span><strong>مدير الإنتاج</strong></button>
+                <button type="button" class="demo-account" data-demo-profile="administration-partner"><span data-icon="partners"></span><strong>المدير الإداري</strong></button>
+              </div>
+            </section>
+            <section class="demo-account-group" aria-labelledby="employee-account-title">
+              <h2 id="employee-account-title">حسابات الموظفين</h2>
+              <div class="demo-account-grid">
+                <button type="button" class="demo-account" data-demo-profile="sales"><span data-icon="receipt"></span><strong>موظف المبيعات</strong><small>الطلبات والتسليم والدفعات</small></button>
+                <button type="button" class="demo-account" data-demo-profile="procurement"><span data-icon="clipboard"></span><strong>موظف المشتريات</strong><small>الموردون وأوامر الشراء</small></button>
+                <button type="button" class="demo-account" data-demo-profile="production"><span data-icon="factory"></span><strong>موظف الإنتاج</strong><small>أوامر التشغيل وتسجيل الإنتاج والتالف</small></button>
+                <button type="button" class="demo-account" data-demo-profile="warehouse"><span data-icon="box"></span><strong>موظف المستودع</strong><small>استلام الإنتاج والمشتريات</small></button>
+                <button type="button" class="demo-account" data-demo-profile="supervisor"><span data-icon="clipboard"></span><strong>مشرف الشفت</strong><small>مطابقة التسليمات والدفعات</small></button>
+                <button type="button" class="demo-account" data-demo-profile="accounting"><span data-icon="check"></span><strong>موظف المحاسبة</strong><small>حسابات العملاء والموردين</small></button>
+              </div>
+            </section>
+            <p class="access-feedback" id="demo-account-feedback" role="status" hidden></p>
+          </div>
+        </div>
+      </section>
+      <figure class="entry-visual">
+        <div class="logo-stage">
+          <div class="logo-frame">
+            <img src="assets/hm-logo.png" alt="شعار H&M Group لصناعة العبوات البلاستيكية" width="312" height="312">
+          </div>
+        </div>
+        <figcaption><span aria-hidden="true"></span>صناعة العبوات البلاستيكية<span aria-hidden="true"></span></figcaption>
+      </figure>
+    </main>
+  </div>
+  <div class="platform" id="platform-shell" hidden>
+  <aside class="sidebar">
+    <div class="brand">
+      <img src="assets/hm-logo.png" alt="" width="51" height="51">
+      <div><strong lang="en" dir="ltr">H&amp;M GROUP</strong><span>منصة إدارة المصنع</span></div>
+    </div>
+    <nav aria-label="التنقل الرئيسي">
+      <button class="nav-link" data-view="overview"><span data-icon="grid"></span>نظرة عامة</button>
+      <div class="nav-group">
+        <p>الإدارة</p>
+        <button class="nav-link" data-view="partners"><span data-icon="partners"></span>بوابة الشركاء</button>
+      </div>
+      <div class="nav-group">
+        <p>التشغيل</p>
+        <button class="nav-link" data-view="production" hidden><span data-icon="factory"></span>الإنتاج</button>
+        <button class="nav-link" data-view="orders"><span data-icon="clipboard"></span>طلبات العملاء</button>
+        <button class="nav-link" data-view="sales"><span data-icon="receipt"></span>سجل المبيعات</button>
+        <button class="nav-link" data-view="receivables" hidden><span data-icon="cash"></span>حسابات العملاء</button>
+        <button class="nav-link" data-view="purchases" hidden><span data-icon="clipboard"></span>المشتريات والموردون</button>
+        <button class="nav-link" data-view="payables" hidden><span data-icon="cash"></span>حسابات الموردين</button>
+        <button class="nav-link" data-view="stock"><span data-icon="box"></span>المخزون</button>
+      </div>
+    </nav>
+    <div class="sidebar-bottom"><span data-icon="flask"></span>بيئة تجريبية</div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <div class="breadcrumbs"><span>مساحة العمل</span><span aria-hidden="true">/</span><strong id="breadcrumb">نظرة عامة</strong></div>
+      <div class="preferences platform-preferences">
+        <span class="viewer-caption" id="viewer-caption" hidden></span>
+        <button class="preference" type="button" data-language><span data-icon="globe"></span><span data-language-label lang="en" dir="auto">English</span></button>
+        <button class="preference theme-toggle" type="button" data-theme-toggle><span data-theme-icon></span><span data-theme-label></span></button>
+        <button class="preference signout" id="signout" type="button" aria-label="تسجيل الخروج"><span data-icon="logout"></span><span class="signout-label">تسجيل الخروج</span></button>
+      </div>
+    </header>
+    <main>
+      <section id="overview" class="view">
+        <header class="page-heading">
+          <div>
+            <h1>نظرة عامة على العمليات</h1>
+            <p>ملخّص المبيعات ومتابعة الطلبات والمخزون.</p>
+          </div>
+          <div class="overview-actions">
+            <label>المبيعات حسب الشفت<select id="overview-shift"><option value="all">كل الشفتات</option><option value="morning">الصباحي</option><option value="evening">المسائي</option><option value="night">الليلي</option></select></label>
+            <button class="button primary" data-new data-grant="sale-record"><span data-icon="plus"></span>تسجيل عملية بيع</button>
+          </div>
+        </header>
+        <div class="metrics" id="metrics" aria-label="مؤشرات المبيعات"></div>
+        <div class="overview-grid">
+          <section class="panel" aria-labelledby="recent-title">
+            <div class="panel-heading"><div><h2 id="recent-title">آخر عمليات البيع</h2><p>سندات التسليم وحالة مراجعة كل عملية</p></div><button class="button outline" id="overview-open-sales">عرض العمليات</button></div>
+            <div class="table-wrap" id="recent-sales"></div>
+          </section>
+          <section class="panel" aria-labelledby="overview-follow-up-title">
+            <div class="panel-heading"><h2 id="overview-follow-up-title">الطلبات والمخزون</h2></div>
+            <div class="overview-follow-up">
+              <button type="button" data-view="orders"><span data-icon="clipboard"></span><span>طلبات جاهزة للتسليم</span><strong id="overview-ready-orders"></strong></button>
+              <button type="button" data-view="orders"><span data-icon="factory"></span><span>طلبات تحتاج إلى إنتاج</span><strong id="overview-production-orders"></strong></button>
+              <button type="button" data-view="stock"><span data-icon="box"></span><span>أصناف بمخزون منخفض</span><strong id="overview-low-stock"></strong></button>
+            </div>
+          </section>
+        </div>
+      </section>
+      <section id="partners" class="view" hidden>
+        <header class="page-heading partner-page-heading">
+          <div>
+            <h1>بوابة الشركاء</h1>
+            <p>لوحتا الإنتاج والإدارة بنفس الوصول للشريكين.</p>
+          </div>
+          <div class="partner-roles" role="group" aria-label="لوحات الشركاء">
+            <button type="button" class="partner-role" data-partner-role="production" aria-controls="partner-production" aria-pressed="true">
+              <span data-icon="factory"></span><span>مدير الإنتاج</span>
+            </button>
+            <button type="button" class="partner-role" data-partner-role="administration" aria-controls="partner-administration" aria-pressed="false">
+              <span data-icon="clipboard"></span><span>المدير الإداري</span>
+            </button>
+          </div>
+        </header>
+
+        <section class="partner-shared" aria-labelledby="partner-shared-title">
+          <h2 id="partner-shared-title">متابعة مشتركة</h2>
+          <div class="partner-shared-actions">
+            <button type="button" class="partner-shared-action" data-view="stock"><span data-icon="box"></span><span>أصناف بمخزون منخفض</span><strong id="partner-shared-stock"></strong></button>
+            <button type="button" class="partner-shared-action" data-view="sales"><span data-icon="receipt"></span><span>مبيعات بانتظار المراجعة</span><strong id="partner-shared-review"></strong></button>
+          </div>
+        </section>
+
+        <section id="partner-production" class="partner-dashboard" aria-labelledby="production-title">
+          <header class="partner-heading">
+            <h2 id="production-title">لوحة مدير الإنتاج</h2>
+            <button type="button" class="button primary" id="new-work-order" data-grant="production-plan" hidden><span data-icon="plus"></span>أمر تشغيل جديد</button>
+          </header>
+          <div class="partner-metrics" id="partner-production-metrics"></div>
+          <div class="partner-detail-grid" id="production-order-layout">
+            <section class="panel" aria-labelledby="partner-orders-title">
+              <div class="panel-heading">
+                <div class="production-orders-heading">
+                  <h2 id="partner-orders-title" tabindex="-1">أوامر التشغيل</h2>
+                  <button type="button" class="text-button" id="clear-production-machine" hidden>كل الآلات</button>
+                </div>
+                <div class="production-filters">
+                  <label>الشفت
+                    <select id="partner-shift">
+                      <option value="all">كل الشفتات</option>
+                      <option value="morning">الصباحي</option>
+                      <option value="evening">المسائي</option>
+                      <option value="night">الليلي</option>
+                    </select>
+                  </label>
+                  <label id="production-date-field" hidden>تاريخ التشغيل<input type="date" id="production-date"></label>
+                  <label id="production-status-field" hidden>الحالة
+                    <select id="production-status"><option value="all">كل الحالات</option><option value="open">الأوامر المفتوحة</option><option value="receipt">جاهز للاستلام</option></select>
+                  </label>
+                </div>
+              </div>
+              <div class="table-wrap" id="partner-production-orders"></div>
+            </section>
+            <section class="panel partner-side" id="production-maintenance-panel" aria-labelledby="partner-maintenance-title">
+              <div class="panel-heading"><h2 id="partner-maintenance-title">متابعة الصيانة</h2></div>
+              <div id="partner-maintenance-list"></div>
+            </section>
+          </div>
+          <section class="panel order-demand" aria-labelledby="production-demand-title">
+            <div class="panel-heading"><h2 id="production-demand-title">طلبات تحتاج إلى إنتاج</h2></div>
+            <div class="table-wrap" id="production-demand"></div>
+          </section>
+          <section class="panel order-demand" id="production-machines-panel" aria-labelledby="production-machines-title" hidden>
+            <div class="panel-heading"><h2 id="production-machines-title">الآلات</h2></div>
+            <div id="production-machines" class="production-machines"></div>
+          </section>
+        </section>
+
+        <section id="partner-administration" class="partner-dashboard" aria-labelledby="administration-title" hidden>
+          <header class="partner-heading">
+            <h2 id="administration-title">لوحة المدير الإداري</h2>
+          </header>
+          <div class="partner-metrics" id="partner-administration-metrics"></div>
+          <div class="partner-detail-grid">
+            <section class="panel" aria-labelledby="partner-purchases-title">
+              <div class="panel-heading"><h2 id="partner-purchases-title">متابعة التوريد</h2><button type="button" class="button outline" data-view="purchases" hidden>عرض المشتريات</button></div>
+              <div class="table-wrap" id="partner-purchase-orders"></div>
+            </section>
+            <section class="panel partner-side" aria-labelledby="partner-review-title">
+              <div class="panel-heading"><h2 id="partner-review-title">متابعة المراجعة</h2></div>
+              <div class="partner-side-content">
+                <dl class="partner-review-list" id="partner-review-list"></dl>
+                <button type="button" class="button outline" data-view="sales">فتح سجل المبيعات</button>
+              </div>
+            </section>
+          </div>
+        </section>
+      </section>
+      <section id="production" class="view" hidden>
+        <header class="page-heading"><div><h1>الإنتاج</h1><p>متابعة أوامر التشغيل والنقص المطلوب للطلبات.</p></div></header>
+        <div id="employee-production-content"></div>
+      </section>
+      <section id="orders" class="view" hidden>
+        <header class="page-heading"><div><h1>طلبات العملاء</h1><p>متابعة الحجز والإنتاج والتسليم لكل طلب.</p></div><button type="button" class="button primary" id="new-order" data-grant="order-create"><span data-icon="plus"></span>طلب عميل جديد</button></header>
+        <section class="panel"><div class="table-wrap" id="orders-table"></div></section>
+      </section>
+      <section id="sales" class="view" hidden>
+        <header class="page-heading"><div><h1>سجل المبيعات</h1><p>استعرض التسليمات وسندات القبض وسجّل نتائج المراجعة.</p></div><button class="button primary" data-new data-grant="sale-record"><span data-icon="plus"></span>تسجيل عملية بيع</button></header>
+        <section class="panel chart-panel" aria-labelledby="sales-chart-title">
+          <div class="panel-heading"><div><h2 id="sales-chart-title">مقارنة المبيعات حسب الشفت</h2><p>قيمة المبيعات وعدد السندات بالعملة المختارة.</p></div>
+            <label>عملة الرسم<select id="sales-chart-currency"><option value="JOD">دينار أردني</option><option value="USD">دولار أمريكي</option><option value="ILS">شيكل</option></select></label>
+          </div>
+          <div id="sales-chart" class="chart-rows" role="group" aria-labelledby="sales-chart-title"></div>
+        </section>
+        <section class="panel">
+          <div class="filters">
+            <label>البحث عن عملية<input id="search" type="search" placeholder="رقم السند أو اسم العميل"></label>
+            <label>الشفت<select id="sales-shift"><option value="all">كل الشفتات</option><option value="morning">الصباحي</option><option value="evening">المسائي</option><option value="night">الليلي</option></select></label>
+            <label>حالة المراجعة<select id="review-filter"><option value="all">كل الحالات</option><option value="supervisor">بانتظار المشرف</option><option value="accounting">بانتظار المحاسبة</option><option value="reviewed">تمت المراجعة</option></select></label>
+          </div>
+          <div class="table-wrap" id="all-sales"></div>
+        </section>
+      </section>
+      <section id="purchases" class="view" hidden>
+        <header class="page-heading">
+          <div><h1>المشتريات والموردون</h1><p>متابعة أوامر الشراء من الاعتماد إلى استلام البضاعة في المخزون.</p></div>
+          <div class="purchase-actions">
+            <button type="button" class="button primary" id="new-purchase" data-grant="purchase-create"><span data-icon="plus"></span>أمر شراء جديد</button>
+            <button type="button" class="button outline" id="new-supplier" data-grant="supplier-create"><span data-icon="plus"></span>مورد جديد</button>
+          </div>
+        </header>
+        <div class="purchase-layout">
+          <section class="panel" aria-labelledby="purchase-list-title">
+            <div class="panel-heading"><h2 id="purchase-list-title">أوامر الشراء</h2></div>
+            <div id="purchase-orders" class="table-wrap"></div>
+          </section>
+          <section class="panel" aria-labelledby="supplier-list-title">
+            <div class="panel-heading"><h2 id="supplier-list-title">الموردون</h2></div>
+            <div id="suppliers-table" class="table-wrap"></div>
+          </section>
+        </div>
+      </section>
+      <section id="payables" class="view" hidden>
+        <header class="page-heading">
+          <div><h1>حسابات الموردين</h1><p>فواتير الموردين والدفعات المؤكدة والرصيد المتبقي لكل عملة.</p></div>
+          <button type="button" class="button primary" id="new-supplier-invoice" data-grant="supplier-invoice-create"><span data-icon="plus"></span>فاتورة مورد جديدة</button>
+        </header>
+        <div class="purchase-layout">
+          <section class="panel" aria-labelledby="supplier-balances-title">
+            <div class="panel-heading"><h2 id="supplier-balances-title">أرصدة الموردين</h2><label>المورد<select id="payables-supplier"><option value="all">كل الموردين</option></select></label></div>
+            <div id="supplier-balances" class="table-wrap"></div>
+          </section>
+          <section class="panel" aria-labelledby="supplier-invoices-title">
+            <div class="panel-heading"><h2 id="supplier-invoices-title">فواتير الموردين</h2></div>
+            <div id="supplier-invoices" class="table-wrap"></div>
+          </section>
+        </div>
+      </section>
+      <section id="receivables" class="view" hidden>
+        <header class="page-heading">
+          <div><h1>حسابات العملاء</h1><p>فواتير البيع والتحصيل والرصيد المتبقي لكل عميل وعملة.</p></div>
+          <button type="button" class="button primary" id="new-customer-invoice" data-grant="customer-invoice-create"><span data-icon="plus"></span>فاتورة بيع جديدة</button>
+        </header>
+        <div class="purchase-layout">
+          <section class="panel" aria-labelledby="customer-balances-title">
+            <div class="panel-heading"><h2 id="customer-balances-title">أرصدة العملاء</h2><label>العميل<select id="receivables-customer"><option value="all">كل العملاء</option></select></label></div>
+            <div id="customer-balances" class="table-wrap"></div>
+          </section>
+          <section class="panel" aria-labelledby="customer-invoices-title">
+            <div class="panel-heading"><h2 id="customer-invoices-title">فواتير البيع</h2></div>
+            <div id="customer-invoices" class="table-wrap"></div>
+          </section>
+        </div>
+      </section>
+      <section id="stock" class="view" hidden>
+        <header class="page-heading"><div><h1>المخزون</h1><p>الرصيد الفعلي والكميات المحجوزة والمتاحة حسب وحدة كل صنف.</p></div></header>
+        <section class="panel chart-panel" aria-labelledby="stock-chart-title">
+          <div class="panel-heading"><h2 id="stock-chart-title">توزيع المخزون حسب الصنف</h2>
+            <div class="chart-legend"><span><i class="chart-available" aria-hidden="true"></i>متاح</span><span><i class="chart-reserved" aria-hidden="true"></i>محجوز</span></div>
+          </div>
+          <div id="stock-chart" class="chart-rows" aria-labelledby="stock-chart-title"></div>
+        </section>
+        <section class="panel"><div class="table-wrap" id="stock-table"></div></section>
+      </section>
+      <p class="demo-note"><span data-icon="flask"></span><span id="platform-data-note">بيانات توضيحية تُحفظ في هذا المتصفح.</span></p>
+    </main>
+  </div>
+  </div>
+
+  <dialog id="work-order-dialog" aria-labelledby="work-order-title">
+    <form id="work-order-form">
+      <div class="dialog-heading"><div><h2 id="work-order-title">أمر تشغيل جديد</h2><p>اختاري الطلب ووزّعي جزءًا من النقص على آلة وشفت.</p></div><button type="button" class="icon-button" data-close aria-label="إغلاق"><span data-icon="close"></span></button></div>
+      <div class="fields">
+        <label>طلب العميل<select name="order" required></select></label>
+        <label>الآلة<select name="machine" required></select></label>
+        <label>تاريخ التشغيل<input name="workDate" type="date" required></label>
+        <label>الشفت<select name="shift" required><option value="" disabled selected>اختر الشفت.</option><option value="morning">الصباحي</option><option value="evening">المسائي</option><option value="night">الليلي</option></select></label>
+        <label>الكمية المستهدفة<input name="target" type="number" min="1" step="1" required><small id="work-order-limit"></small></label>
+      </div>
+      <p id="work-order-error" class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="submit" class="button primary">حفظ أمر التشغيل</button><button type="button" class="button outline" data-close>إلغاء</button></div>
+    </form>
+  </dialog>
+  <dialog id="work-order-detail" aria-labelledby="work-order-detail-title">
+    <div class="dialog-heading"><h2 id="work-order-detail-title">تفاصيل أمر التشغيل</h2><button type="button" class="icon-button" data-close aria-label="إغلاق"><span data-icon="close"></span></button></div>
+    <div id="work-order-detail-content"></div>
+    <p id="work-order-detail-error" class="form-error" role="alert" hidden></p>
+    <div id="work-order-detail-actions" class="dialog-actions"></div>
+  </dialog>
+  <dialog id="customer-invoice-dialog" aria-labelledby="customer-invoice-title">
+    <form id="customer-invoice-form">
+      <div class="dialog-heading"><div><h2 id="customer-invoice-title">فاتورة بيع جديدة</h2><p>تأخذ الفاتورة قيمة سند التسليم وعملته.</p></div><button type="button" class="icon-button" data-close aria-label="إغلاق"><span data-icon="close"></span></button></div>
+      <div class="fields">
+        <label>سند التسليم<select name="sale" required></select></label>
+        <label>تاريخ الفاتورة<input name="invoiceDate" type="date" required></label>
+      </div>
+      <p id="customer-invoice-summary" class="order-availability"></p>
+      <p id="customer-invoice-error" class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="submit" class="button primary">حفظ الفاتورة</button><button type="button" class="button outline" data-close>إلغاء</button></div>
+    </form>
+  </dialog>
+  <dialog id="customer-invoice-detail" aria-labelledby="customer-invoice-detail-title">
+    <div class="dialog-heading"><h2 id="customer-invoice-detail-title">تفاصيل فاتورة البيع</h2><button type="button" class="icon-button" data-close aria-label="إغلاق"><span data-icon="close"></span></button></div>
+    <div id="customer-invoice-content"></div>
+    <p id="customer-payment-error" class="form-error" role="alert" hidden></p>
+    <div id="customer-invoice-actions" class="dialog-actions"><button type="button" class="button outline" data-close>إغلاق</button></div>
+  </dialog>
+  <dialog id="supplier-invoice-dialog" aria-labelledby="supplier-invoice-title">
+    <form id="supplier-invoice-form">
+      <div class="dialog-heading"><div><h2 id="supplier-invoice-title">فاتورة مورد جديدة</h2><p>اختاري أمر الشراء ووصولات البضاعة المشمولة بالفاتورة.</p></div><button type="button" class="icon-button" data-close aria-label="إغلاق"><span data-icon="close"></span></button></div>
+      <div class="fields">
+        <label>أمر الشراء<select name="purchase" required></select></label>
+        <label>رقم فاتورة المورد<input name="reference" maxlength="80" required></label>
+        <label>تاريخ الفاتورة<input name="invoiceDate" type="date" required></label>
+        <label>قيمة فاتورة المورد<input name="total" type="number" required><small id="invoice-limit"></small></label>
+        <fieldset id="invoice-receipt-list" class="invoice-receipts"><legend>وصولات الاستلام</legend><div id="invoice-receipt-options"></div></fieldset>
+      </div>
+      <p id="supplier-invoice-error" class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="submit" class="button primary">حفظ الفاتورة</button><button type="button" class="button outline" data-close>إلغاء</button></div>
+    </form>
+  </dialog>
+  <dialog id="supplier-invoice-detail" aria-labelledby="supplier-invoice-detail-title">
+    <div class="dialog-heading"><h2 id="supplier-invoice-detail-title">تفاصيل فاتورة المورد</h2><button type="button" class="icon-button" data-close aria-label="إغلاق"><span data-icon="close"></span></button></div>
+    <div id="supplier-invoice-content"></div>
+    <p id="supplier-payment-error" class="form-error" role="alert" hidden></p>
+    <div id="supplier-invoice-actions" class="dialog-actions"><button type="button" class="button outline" data-close>إغلاق</button></div>
+  </dialog>
+  <dialog id="supplier-dialog" aria-labelledby="supplier-title">
+    <form id="supplier-form">
+      <div class="dialog-heading"><h2 id="supplier-title">مورد جديد</h2><button type="button" class="icon-button" data-close aria-label="إغلاق"><span data-icon="close"></span></button></div>
+      <label>اسم المورد<input name="name" maxlength="100" required></label>
+      <p id="supplier-error" class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="submit" class="button primary">حفظ المورد</button><button type="button" class="button outline" data-close>إلغاء</button></div>
+    </form>
+  </dialog>
+  <dialog id="purchase-dialog" aria-labelledby="purchase-title">
+    <form id="purchase-form">
+      <div class="dialog-heading"><div><h2 id="purchase-title">أمر شراء جديد</h2><p>يراجع أحد الشريكين الأمر قبل استلام البضاعة.</p></div><button type="button" class="icon-button" data-close aria-label="إغلاق"><span data-icon="close"></span></button></div>
+      <div class="fields">
+        <label>المورد<select name="supplier" required></select></label>
+        <label>الصنف<select name="product" required></select></label>
+        <label>الكمية المطلوبة<input name="quantity" type="number" min="1" max="1000000" step="1" required><small id="purchase-unit"></small></label>
+        <label>العملة<select name="currency" required><option value="JOD">دينار أردني</option><option value="USD">دولار أمريكي</option><option value="ILS">شيكل</option></select></label>
+        <label>قيمة أمر الشراء<input name="total" type="number" min="0.001" max="1000000" step="0.001" required></label>
+      </div>
+      <p id="purchase-error" class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="submit" class="button primary">إرسال للاعتماد</button><button type="button" class="button outline" data-close>إلغاء</button></div>
+    </form>
+  </dialog>
+  <dialog id="purchase-detail-dialog" aria-labelledby="purchase-detail-title">
+    <div class="dialog-heading"><h2 id="purchase-detail-title">تفاصيل أمر الشراء</h2><button type="button" class="icon-button" data-close aria-label="إغلاق"><span data-icon="close"></span></button></div>
+    <div id="purchase-detail-content"></div>
+    <p id="purchase-detail-error" class="form-error" role="alert" hidden></p>
+    <div id="purchase-detail-actions" class="dialog-actions"></div>
+  </dialog>
+  <dialog id="order-dialog" aria-labelledby="order-title">
+    <form id="order-form">
+      <div class="dialog-heading"><div><h2 id="order-title">طلب عميل جديد</h2><p>يُحجز المتاح عند تأكيد الطلب، ويُحال النقص إلى الإنتاج.</p></div><button type="button" class="icon-button" data-close aria-label="إغلاق"><span data-icon="close"></span></button></div>
+      <div class="fields">
+        <label>العميل<input name="customer" required maxlength="80" placeholder="اسم العميل التجريبي"></label>
+        <label>الصنف<select name="product" required></select></label>
+        <label>الكمية بالقطعة<input name="quantity" type="number" min="1" max="1000000" step="1" required></label>
+        <label>عملة الطلب<select name="currency" required><option value="JOD">دينار أردني</option><option value="USD">دولار أمريكي</option><option value="ILS">شيكل</option></select></label>
+        <label>قيمة الطلب<input name="total" type="number" min="0.001" max="1000000" step="0.001" required></label>
+      </div>
+      <p id="order-availability" class="order-availability" aria-live="polite"></p>
+      <p id="order-error" class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button class="button primary" type="submit">تأكيد الطلب</button><button class="button outline" type="button" data-close>إلغاء</button></div>
+    </form>
+  </dialog>
+  <dialog id="order-detail-dialog" aria-labelledby="order-detail-title">
+    <div class="dialog-heading"><h2 id="order-detail-title">تفاصيل طلب العميل</h2><button type="button" class="icon-button" data-close aria-label="إغلاق"><span data-icon="close"></span></button></div>
+    <div id="order-detail-content"></div>
+    <p id="order-detail-error" class="form-error" role="alert" hidden></p>
+    <div id="order-detail-actions" class="dialog-actions"></div>
+  </dialog>
+  <dialog id="sale-dialog" aria-labelledby="sale-title">
+    <form id="sale-form">
+      <div class="dialog-heading"><div><h2 id="sale-title">تسجيل عملية بيع</h2><p>أدخل بيانات البضاعة المسلّمة والدفعة المستلمة.</p></div><button type="button" class="icon-button" data-close aria-label="إغلاق"><span data-icon="close"></span></button></div>
+      <p id="sale-linked-order" class="order-availability" hidden></p>
+      <div class="fields">
+        <label>العميل<input name="customer" required maxlength="80" placeholder="اسم العميل التجريبي"></label>
+        <label>الصنف<select name="product" required></select></label>
+        <label>الكمية بالقطعة<input name="quantity" type="number" min="1" step="1" required><small id="available"></small></label>
+        <label>عملة البيع<select name="currency" required><option value="JOD">دينار أردني</option><option value="USD">دولار أمريكي</option><option value="ILS">شيكل</option></select></label>
+        <label>قيمة البيع<input name="total" type="number" min="0.001" max="1000000" step="0.001" required></label>
+        <label>الشفت<select name="shift" required><option value="" selected disabled>اختر الشفت.</option><option value="morning">الصباحي</option><option value="evening">المسائي</option><option value="night">الليلي</option></select></label>
+        <label>طريقة القبض<select name="payment"><option value="cash">نقد</option><option value="check">شيك</option><option value="unpaid">بدون دفعة</option></select></label>
+        <label id="received-field">قيمة الدفعة المستلمة<input name="received" type="number" min="0.001" step="0.001" required><small id="sale-payment-currency"></small></label>
+        <fieldset id="check-fields" hidden>
+          <legend>بيانات الشيك</legend>
+          <label>رقم الشيك<input name="checkNumber" maxlength="40"></label>
+          <label>البنك<input name="bank" maxlength="80"></label>
+          <label>تاريخ الاستحقاق<input name="dueDate" type="date"></label>
+        </fieldset>
+      </div>
+      <p class="form-error" id="sale-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button class="button primary" type="submit">حفظ التسليم</button><button class="button outline" type="button" data-close>إلغاء</button></div>
+    </form>
+  </dialog>
+  <dialog id="detail-dialog" aria-labelledby="detail-title">
+    <div class="dialog-heading"><h2 id="detail-title">تفاصيل عملية البيع</h2><button type="button" class="icon-button" data-close aria-label="إغلاق"><span data-icon="close"></span></button></div>
+    <div id="detail-content"></div>
+    <div id="detail-actions" class="dialog-actions"></div>
+  </dialog>
+  <div id="feedback" class="toast" role="status" hidden></div>
+</body>
+</html>

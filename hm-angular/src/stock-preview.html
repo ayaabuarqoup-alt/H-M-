@@ -1,0 +1,80 @@
+<section class="panel stock-preview" #stockReportDocument aria-labelledby="stock-balances-title">
+  <div class="panel-heading">
+    <div>
+      <h2 id="stock-balances-title">{{ t('أرصدة الأصناف') }}</h2>
+      <p>{{ t('الرصيد الفعلي والكميات المحجوزة والمتاحة حسب وحدة كل صنف.') }}</p>
+    </div>
+    <div class="dialog-actions">
+      <a class="button outline" href="#materials">{{ t('دليل المواد الخام') }}</a>
+      <button type="button" class="button outline" (click)="refresh.emit()">{{ t('تحديث المخزون') }}</button>
+      <button type="button" class="button outline" [hmPrintRecord]="stockReportDocument" [printTitle]="t('أرصدة الأصناف')">{{ t('طباعة / حفظ PDF') }}</button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr>
+        <th scope="col">{{ t('الصنف') }}</th>
+        <th scope="col">{{ t('الرصيد الفعلي') }}</th>
+        <th scope="col">{{ t('الكمية المحجوزة') }}</th>
+        <th scope="col">{{ t('الكمية المتاحة') }}</th>
+      </tr></thead>
+      <tbody>
+        @for (item of stock(); track item[0]) {
+          @let id = item[0];
+          @let balance = item[1];
+          <tr [attr.data-stock-item]="id">
+            <td><span aria-hidden="true" class="compact-cell-label">{{ t('الصنف') }}</span>
+              <button type="button" class="text-button" data-print-text (click)="openItem(id, detail)">{{ product(id) }}</button>
+              @if (balance.archived) { <span class="badge neutral">{{ t('مؤرشف') }}</span> }
+              <small class="stock-code"><bdi>{{ balance.materialNumber == null ? id : materialNumbers().format(balance.materialNumber) }}</bdi></small>
+            </td>
+            <td data-stock-on-hand><span aria-hidden="true" class="compact-cell-label">{{ t('الرصيد الفعلي') }}</span>{{ quantity(balance.onHand, balance) }}</td>
+            <td data-stock-reserved><span aria-hidden="true" class="compact-cell-label">{{ t('الكمية المحجوزة') }}</span>{{ quantity(balance.reserved, balance) }}</td>
+            <td data-stock-available><span aria-hidden="true" class="compact-cell-label">{{ t('الكمية المتاحة') }}</span>{{ quantity(balance.available, balance) }}</td>
+          </tr>
+        } @empty {
+          <tr><td colspan="4">{{ t('لا توجد أصناف في المخزون.') }}</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<dialog #detail aria-labelledby="stock-detail-title">
+  <div class="dialog-heading">
+    <h2 id="stock-detail-title">{{ product(selected()) }}</h2>
+    <button type="button" class="button outline" [hmPrintRecord]="detail" [printTitle]="product(selected())">{{ t('طباعة / حفظ PDF') }}</button>
+    <button type="button" class="icon-button" [attr.aria-label]="t('إغلاق')" (click)="detail.close()">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  @if (selectedBalance(); as balance) {
+    <dl class="material-totals">
+      <div><dt>{{ t('الرصيد الفعلي') }}</dt><dd>{{ quantity(balance.onHand, balance) }}</dd></div>
+      <div><dt>{{ t('الكمية المحجوزة') }}</dt><dd>{{ quantity(balance.reserved, balance) }}</dd></div>
+      <div><dt>{{ t('الكمية المتاحة') }}</dt><dd>{{ quantity(balance.available, balance) }}</dd></div>
+    </dl>
+    <section class="production-step purchase-receipt-log">
+      <h3>{{ t('حركات الإنتاج لهذا الصنف') }}</h3>
+      @if (balance.unit === 'kg') {
+        <p>{{ t('الصرف ينقص رصيد المستودع والمرتجع يزيده. الاستهلاك يخص الكمية المصروفة على أمر التشغيل.') }}</p>
+      }
+      @if (activity().length) {
+        <ul>
+          @for (record of activity(); track record.key) {
+            <li #stockMovementDocument>
+              <strong>{{ t(activityLabels[record.type]) }}</strong>
+              <bdi>MO-{{ record.order }}</bdi>
+              @if (record.type === 'receipt' || record.type === 'assembly-issue') { <bdi>{{ record.key }}</bdi> }
+              <span>{{ quantity(record.quantity, balance) }}</span>
+              <span>{{ date(record.recordedAt) }}</span>
+              <button type="button" class="text-button" [hmPrintRecord]="stockMovementDocument" [printTitle]="product(selected())" [printReference]="'MO-' + record.order + ' · ' + record.key">{{ t('طباعة / حفظ PDF') }}</button>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p>{{ t('لا توجد حركات إنتاج مسجّلة لهذا الصنف.') }}</p>
+      }
+    </section>
+  }
+</dialog>

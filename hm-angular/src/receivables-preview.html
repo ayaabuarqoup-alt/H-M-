@@ -1,0 +1,330 @@
+@if (!selectedInvoice() && feedback()) {
+  <p class="access-feedback accounts-feedback" [attr.data-kind]="feedbackError() ? 'error' : 'success'" role="status">{{ feedback() }}</p>
+}
+<section class="panel">
+  <div class="panel-heading">
+    <h2>{{ t('أرصدة العملاء') }}</h2>
+    <button type="button" class="button outline" [disabled]="busy()" (click)="refresh.emit()">{{ t('تحديث الحسابات') }}</button>
+  </div>
+  <div class="table-wrap">
+    @if (totals().length) {
+      <table><thead><tr>
+        <th scope="col">{{ t('العميل') }}</th><th scope="col">{{ t('إجمالي الفواتير') }}</th>
+        <th scope="col">{{ t('إجمالي الدفعات') }}</th><th scope="col">{{ t('المبلغ المتبقي') }}</th>
+      </tr></thead><tbody>
+        @for (balance of totals(); track balance.key) {
+          <tr>
+            <td><span class="compact-cell-label" aria-hidden="true">{{ t('العميل') }}</span>{{ balance.customer }}</td>
+            <td><span class="compact-cell-label" aria-hidden="true">{{ t('إجمالي الفواتير') }}</span>{{ money(balance.total, balance.currency) }}</td>
+            <td><span class="compact-cell-label" aria-hidden="true">{{ t('إجمالي الدفعات') }}</span>{{ money(balance.paid, balance.currency) }}</td>
+            <td data-customer-balance><span class="compact-cell-label" aria-hidden="true">{{ t('المبلغ المتبقي') }}</span>{{ money(balance.total - balance.paid, balance.currency) }}</td>
+          </tr>
+        }
+      </tbody></table>
+    } @else { <p class="empty">{{ t('لا توجد أرصدة مسجّلة للعملاء بعد.') }}</p> }
+  </div>
+</section>
+
+<section class="panel order-demand" aria-labelledby="customer-invoices-title">
+  <div class="panel-heading">
+    <div>
+      <h2 id="customer-invoices-title">{{ t('فواتير البيع') }}</h2>
+      @if (selectedDelivery(); as sale) {
+        <p>{{ t('قيمة الفاتورة من سند التسليم') }} <strong>{{ money(sale.total, sale.currency) }}</strong></p>
+        <p>{{ t('عملة الفاتورة من سند التسليم') }} <bdi data-invoice-source-currency>{{ currencyLabel(sale.currency) }}</bdi></p>
+      }
+    </div>
+    @if (canInvoice() && data().unbilled.length) {
+      <form class="accounts-actions" id="preview-customer-invoice" (submit)="createInvoice($event, invoiceDate.value)">
+        <label>{{ t('سند التسليم') }}
+          <select #delivery name="saleId" required (change)="selection.set(delivery.value)">
+            <option value="">{{ t('اختاري سند التسليم') }}</option>
+            @for (sale of data().unbilled; track sale.id) {
+              <option [value]="sale.id">NS-{{ sale.id }} @if (sale.orderId) { · SO-{{ sale.orderId }} } · {{ sale.customer }}</option>
+            }
+          </select>
+        </label>
+        <label>{{ t('تاريخ الفاتورة') }}<input #invoiceDate type="date" name="invoiceDate" [value]="today" required></label>
+        <button class="button primary" type="submit" [disabled]="busy() || !selectedDelivery()">{{ t('إنشاء فاتورة بيع') }}</button>
+      </form>
+    }
+  </div>
+  <div class="table-wrap">
+    @if (data().invoices.length) {
+      <table><thead><tr>
+        <th scope="col">{{ t('رقم فاتورة البيع') }}</th><th scope="col">{{ t('العميل') }}</th>
+        <th scope="col">{{ t('سند التسليم') }}</th><th scope="col">{{ t('قيمة فاتورة البيع') }}</th>
+        <th scope="col">{{ t('المبلغ المتبقي') }}</th>
+      </tr></thead><tbody>
+        @for (invoice of data().invoices; track invoice.id) {
+          <tr [attr.data-invoiced-delivery]="invoice.saleId">
+            <td><span class="compact-cell-label" aria-hidden="true">{{ t('رقم فاتورة البيع') }}</span>
+              <button class="text-button" type="button" dir="ltr" (click)="openInvoice(invoice.id, details)">SI-{{ invoice.id }}</button>
+            </td>
+            <td><span class="compact-cell-label" aria-hidden="true">{{ t('العميل') }}</span>{{ invoice.customer }}</td>
+            <td><span class="compact-cell-label" aria-hidden="true">{{ t('سند التسليم') }}</span>
+              <bdi class="invoice-reference">NS-{{ invoice.saleId }}</bdi>
+              @if (invoice.orderId) { <bdi class="invoice-reference">SO-{{ invoice.orderId }}</bdi> }
+            </td>
+            <td><span class="compact-cell-label" aria-hidden="true">{{ t('قيمة فاتورة البيع') }}</span>{{ money(invoice.total, invoice.currency) }}</td>
+            <td><span class="compact-cell-label" aria-hidden="true">{{ t('المبلغ المتبقي') }}</span>{{ money(invoice.total - invoice.paid, invoice.currency) }}</td>
+          </tr>
+        }
+      </tbody></table>
+    } @else { <p class="empty">{{ t('لا توجد فواتير بيع بعد.') }}</p> }
+  </div>
+</section>
+
+<dialog #details aria-labelledby="preview-invoice-title" (cancel)="busy() && $event.preventDefault()" (close)="closeInvoice()">
+  <div class="dialog-heading">
+    <h2 id="preview-invoice-title">{{ t('فاتورة البيع') }} @if (selectedInvoice(); as invoice) { <bdi>SI-{{ invoice.id }}</bdi> }</h2>
+    <div class="invoice-dialog-actions">
+      @if (selectedInvoice(); as invoice) {
+        <button type="button" class="button outline" data-print-invoice [disabled]="busy()" (click)="printInvoice(invoice)">
+          {{ t('طباعة / حفظ PDF') }}
+        </button>
+      }
+      <button type="button" class="icon-button" [disabled]="busy()" [attr.aria-label]="t('إغلاق')" (click)="details.close()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+  </div>
+  @if (selectedInvoice() && feedback()) {
+    <p class="access-feedback accounts-feedback" [attr.data-kind]="feedbackError() ? 'error' : 'success'" role="status">{{ feedback() }}</p>
+  }
+  @if (selectedInvoice(); as invoice) {
+    <dl class="details">
+      <div><dt>{{ t('العميل') }}</dt><dd>{{ invoice.customer }}</dd></div>
+      <div><dt>{{ t('سند التسليم') }}</dt><dd><bdi>NS-{{ invoice.saleId }}</bdi></dd></div>
+      @if (invoice.orderId) { <div><dt>{{ t('رقم الطلب') }}</dt><dd><bdi>SO-{{ invoice.orderId }}</bdi></dd></div> }
+      <div><dt>{{ t('تاريخ الفاتورة') }}</dt><dd>{{ date(invoice.invoiceDate) }}</dd></div>
+      @if (invoice.productName && invoice.quantity) {
+        <div><dt>{{ t('المنتج والكمية') }}</dt><dd><bdi>{{ t(invoice.productName) }}</bdi> · {{ count().format(invoice.quantity) }} {{ t('قطعة') }}</dd></div>
+        <div><dt>{{ t('سعر البيع للقطعة') }}</dt><dd data-invoice-unit-price>{{ unitMoney(invoice.total / invoice.quantity, invoice.currency) }}</dd></div>
+      }
+      <div><dt>{{ t('قيمة فاتورة البيع') }}</dt><dd data-invoice-total>{{ money(invoice.total, invoice.currency) }}</dd></div>
+      <div><dt>{{ t('إجمالي الدفعات') }}</dt><dd data-invoice-paid>{{ money(invoice.paid, invoice.currency) }}</dd></div>
+      <div><dt>{{ t('المبلغ المتبقي') }}</dt><dd data-invoice-remaining>{{ money(invoice.total - invoice.paid, invoice.currency) }}</dd></div>
+      <div><dt>{{ t('حالة الدفع') }}</dt><dd data-invoice-payment-status>{{ t(paymentStatus(invoice)) }}</dd></div>
+      @if (invoice.pendingCheque) {
+        <div><dt>{{ t('شيك تسليم بانتظار التحصيل') }}</dt><dd>{{ money(invoice.pendingCheque, invoice.currency) }}</dd></div>
+      }
+    </dl>
+
+    <section class="production-step" aria-labelledby="invoice-profit-title">
+      <h3 id="invoice-profit-title">{{ t('تكلفة الفاتورة والربح') }}</h3>
+      <dl class="details">
+        <div><dt>{{ t('التكلفة المسجّلة للسلع المباعة') }}</dt><dd data-invoice-cost>
+          {{ invoice.costTotal != null ? money(invoice.costTotal, invoice.currency) : '—' }}
+        </dd></div>
+        <div><dt>{{ t('الربح الإجمالي للفاتورة') }}</dt><dd data-invoice-profit>
+          {{ invoice.grossProfit != null ? money(invoice.grossProfit, invoice.currency) : '—' }}
+        </dd></div>
+      </dl>
+      @if (invoice.costTotal == null) {
+        <p>{{ t('لا توجد تكلفة مثبتة تغطي كل قطع هذه الفاتورة بنفس العملة.') }}</p>
+      }
+    </section>
+
+    @let limit = invoice.total - invoice.paid - invoice.pendingCheque;
+    @let step = invoice.currency === 'JOD' ? 0.001 : 0.01;
+    @if (canPay() && limit > 0) {
+      <form class="production-step" id="preview-customer-payment" #paymentForm (submit)="createPayment($event, paymentForm, invoice)">
+        <h3>{{ t('تسجيل دفعة من العميل') }}</h3>
+        <div class="fields">
+          <label>{{ t('مبلغ الدفعة') }}<input #paymentAmount type="number" name="amount" [min]="step" [max]="limit / 1000" [step]="step" required></label>
+          <label>{{ t('طريقة الدفع') }}
+            <select name="method" #paymentMethod (change)="method.set(paymentMethod.value)">
+              <option value="cash">{{ t(methods.cash) }}</option>
+              <option value="transfer">{{ t(methods.transfer) }}</option>
+              <option value="check">{{ t(methods.check) }}</option>
+            </select>
+          </label>
+          <label>{{ t('مرجع الدفعة') }}<input #paymentReference name="reference" maxlength="80" [required]="method() !== 'cash'"></label>
+          <label>{{ t('تاريخ الدفعة') }}<input type="date" name="paidDate" [value]="today" required></label>
+        </div>
+        <div class="dialog-actions"><button class="button primary" type="submit" [disabled]="busy()">{{ t('حفظ الدفعة') }}</button></div>
+      </form>
+    }
+    <section class="production-step purchase-receipt-log">
+      <h3>{{ t('سجل الدفعات') }}</h3>
+      @if (paymentSchedule().length) {
+        <ul>
+          @for (payment of paymentSchedule(); track payment.id) {
+            <li #paymentDocument class="invoice-payment-entry" [attr.data-payment-sequence]="payment.sequence">
+              <div>
+                <header><strong>{{ t('الدفعة') }} {{ count().format(payment.sequence) }}</strong>
+                  <span>{{ t(payment.method) }} @if (payment.reference) { <bdi>{{ payment.reference }}</bdi> }</span>
+                  @if (payment.date) { <span>{{ date(payment.date) }}</span> }
+                </header>
+                <small>{{ t('المتبقي بعد الدفعة') }} · {{ money(payment.remaining, invoice.currency) }}</small>
+              </div>
+              <strong>{{ money(payment.amount, invoice.currency) }}</strong>
+              <button type="button" class="text-button" [hmPrintRecord]="paymentDocument" [printTitle]="t('الدفعة')" [printReference]="'SI-' + invoice.id + ' · ' + payment.sequence">{{ t('طباعة / حفظ PDF') }}</button>
+            </li>
+          }
+        </ul>
+      } @else { <p>{{ t('لا توجد دفعات مسجّلة على الفاتورة.') }}</p> }
+    </section>
+
+    @if (canReturn() && (invoice.returnableQuantity ?? 0) > 0) {
+      <form class="production-step" id="invoice-sales-return" #salesReturnForm (submit)="createSalesReturn($event, salesReturnForm, invoice)">
+        <h3>{{ t('مرتجع المبيعات') }}</h3>
+        <div class="fields">
+          <label>{{ t('الكمية المرتجعة الصالحة للبيع') }}
+            <input #returnQuantity name="quantity" type="number" step="1" min="1" [max]="invoice.returnableQuantity" required>
+          </label>
+          <label>{{ t('تاريخ المرتجع') }}
+            <input name="returnedDate" type="date" [min]="invoice.invoiceDate" [value]="today" required>
+          </label>
+        </div>
+        <div class="dialog-actions">
+          <button type="submit" class="button primary" [disabled]="busy()">{{ t('إرجاع للمخزون ورد المبلغ نقدًا') }}</button>
+        </div>
+      </form>
+    }
+    @if (invoice.returns?.length) {
+      <section class="production-step purchase-receipt-log">
+        <h3>{{ t('سجل مرتجعات المبيعات') }}</h3>
+        <ul>
+          @for (entry of invoice.returns; track entry.id) {
+            <li [attr.data-sales-return-id]="entry.id">
+              <bdi>SR-{{ entry.id }}</bdi><span>{{ date(entry.returnedDate) }}</span>
+              <span>{{ count().format(entry.quantity) }} {{ t('قطعة') }}</span>
+              <strong>{{ money(entry.refund, invoice.currency) }}</strong>
+              <button type="button" class="button outline" data-print-sales-return [disabled]="busy()"
+                      (click)="printSalesReturn(returnPaper, entry)">
+                {{ t('طباعة / حفظ PDF') }}
+              </button>
+              <article #returnPaper class="sales-invoice-paper" data-sales-return-paper
+                       [attr.lang]="language()" [attr.dir]="language() === 'ar' ? 'rtl' : 'ltr'">
+                <header class="sales-invoice-header">
+                  <div class="sales-invoice-brand">
+                    <img src="assets/hm-logo.png" alt="H&amp;M Group" width="72" height="72">
+                    <div>
+                      <strong>H&amp;M Group</strong>
+                      <h1>{{ t('إشعار مرتجع مبيعات') }}</h1>
+                    </div>
+                  </div>
+                  <div class="sales-invoice-document-id"><strong><bdi>SR-{{ entry.id }}</bdi></strong></div>
+                </header>
+                <dl class="sales-invoice-meta">
+                  <div><dt>{{ t('رقم فاتورة البيع') }}</dt><dd data-return-print-invoice><bdi>SI-{{ invoice.id }}</bdi></dd></div>
+                  <div><dt>{{ t('تاريخ المرتجع') }}</dt><dd>{{ date(entry.returnedDate) }}</dd></div>
+                  <div><dt>{{ t('العميل') }}</dt><dd><bdi>{{ invoice.customer }}</bdi></dd></div>
+                  <div><dt>{{ t('سند التسليم') }}</dt><dd><bdi>NS-{{ invoice.saleId }}</bdi></dd></div>
+                </dl>
+                <table class="sales-invoice-table">
+                  <thead><tr>
+                    <th scope="col">{{ t('المنتج المرتجع') }}</th>
+                    <th scope="col">{{ t('الكمية') }}</th>
+                    <th scope="col">{{ t('المبلغ المسترد') }}</th>
+                  </tr></thead>
+                  <tbody><tr>
+                    <td data-return-print-product><bdi>{{ t(invoice.productName ?? 'المنتج') }}</bdi></td>
+                    <td data-return-print-quantity>{{ count().format(entry.quantity) }} {{ t('قطعة') }}</td>
+                    <td data-return-print-refund>{{ unitMoney(entry.refund, invoice.currency) }}</td>
+                  </tr></tbody>
+                </table>
+                <dl class="sales-invoice-meta">
+                  <div><dt>{{ t('طريقة ردّ المبلغ') }}</dt><dd>{{ t(methods.cash) }}</dd></div>
+                </dl>
+              </article>
+            </li>
+          }
+        </ul>
+        <dl class="details">
+          <div><dt>{{ t('إجمالي المبلغ المسترد') }}</dt><dd data-return-total-refund>{{ money(invoice.refundTotal ?? 0, invoice.currency) }}</dd></div>
+          <div><dt>{{ t('صافي البيع بعد المرتجعات') }}</dt><dd data-return-net-revenue>{{ money(invoice.netRevenue ?? invoice.total, invoice.currency) }}</dd></div>
+          @if (invoice.netCost != null && invoice.netGrossProfit != null) {
+            <div><dt>{{ t('التكلفة بعد المرتجعات') }}</dt><dd data-return-net-cost>{{ money(invoice.netCost, invoice.currency) }}</dd></div>
+            <div><dt>{{ t('الربح الإجمالي بعد المرتجعات') }}</dt><dd data-return-net-profit>{{ money(invoice.netGrossProfit, invoice.currency) }}</dd></div>
+          }
+        </dl>
+      </section>
+    }
+
+    <article #invoicePaper class="sales-invoice-paper" [attr.lang]="language()" [attr.dir]="language() === 'ar' ? 'rtl' : 'ltr'">
+      <header class="sales-invoice-header">
+        <div class="sales-invoice-brand">
+          <img src="assets/hm-logo.png" alt="H&amp;M Group" width="72" height="72">
+          <div>
+            <strong>H&amp;M Group</strong>
+            <h1>{{ t('فاتورة البيع') }}</h1>
+          </div>
+        </div>
+        <div class="sales-invoice-document-id">
+          <strong><bdi>SI-{{ invoice.id }}</bdi></strong>
+          <p class="sales-invoice-status" [class.sales-invoice-paid]="invoice.paid >= invoice.total" data-print-status>
+            {{ t(paymentStatus(invoice)) }}
+          </p>
+        </div>
+      </header>
+      @if (companyDetails(); as company) {
+        @if (company.address || company.phone) {
+          <dl class="sales-invoice-contact">
+            @if (company.address) {
+              <div><dt>{{ t('عنوان الشركة') }}</dt><dd class="sales-invoice-address" dir="auto" data-print-company-address>{{ company.address }}</dd></div>
+            }
+            @if (company.phone) {
+              <div><dt>{{ t('رقم التواصل') }}</dt><dd data-print-company-phone><bdi dir="ltr">{{ company.phone }}</bdi></dd></div>
+            }
+          </dl>
+        }
+      }
+      <dl class="sales-invoice-meta">
+        <div><dt>{{ t('العميل') }}</dt><dd><bdi>{{ invoice.customer }}</bdi></dd></div>
+        <div><dt>{{ t('تاريخ الفاتورة') }}</dt><dd>{{ date(invoice.invoiceDate) }}</dd></div>
+        <div><dt>{{ t('سند التسليم') }}</dt><dd><bdi>NS-{{ invoice.saleId }}</bdi></dd></div>
+        @if (invoice.orderId) { <div><dt>{{ t('رقم الطلب') }}</dt><dd><bdi>SO-{{ invoice.orderId }}</bdi></dd></div> }
+      </dl>
+      @if (invoice.productName && invoice.quantity) {
+        <h2>{{ t('تفاصيل البيع') }}</h2>
+        <table class="sales-invoice-table">
+          <thead><tr>
+            <th scope="col">{{ t('المنتج') }}</th>
+            <th scope="col">{{ t('الكمية') }}</th>
+            <th scope="col">{{ t('سعر البيع للقطعة') }}</th>
+            <th scope="col">{{ t('قيمة فاتورة البيع') }}</th>
+          </tr></thead>
+          <tbody><tr>
+            <td><bdi>{{ t(invoice.productName) }}</bdi></td>
+            <td>{{ count().format(invoice.quantity) }}</td>
+            <td>{{ unitMoney(invoice.total / invoice.quantity, invoice.currency) }}</td>
+            <td>{{ unitMoney(invoice.total, invoice.currency) }}</td>
+          </tr></tbody>
+        </table>
+      }
+      <dl class="sales-invoice-summary">
+        <div><dt>{{ t('قيمة فاتورة البيع') }}</dt><dd>{{ unitMoney(invoice.total, invoice.currency) }}</dd></div>
+        <div><dt>{{ t('إجمالي الدفعات') }}</dt><dd data-print-paid>{{ unitMoney(invoice.paid, invoice.currency) }}</dd></div>
+        <div><dt>{{ t('المبلغ المتبقي') }}</dt><dd data-print-balance>{{ unitMoney(invoice.total - invoice.paid, invoice.currency) }}</dd></div>
+      </dl>
+      <h2>{{ t('سجل الدفعات') }}</h2>
+      @if (paymentSchedule().length) {
+        <table class="sales-invoice-table sales-invoice-payments">
+          <thead><tr>
+            <th scope="col">{{ t('التسلسل') }}</th>
+            <th scope="col">{{ t('تاريخ الدفعة') }}</th>
+            <th scope="col">{{ t('طريقة الدفع') }}</th>
+            <th scope="col">{{ t('مبلغ الدفعة') }}</th>
+            <th scope="col">{{ t('المتبقي بعد الدفعة') }}</th>
+          </tr></thead>
+          <tbody>
+            @for (payment of paymentSchedule(); track payment.id) {
+              <tr data-print-payment [attr.data-sequence]="payment.sequence">
+                <th scope="row">{{ count().format(payment.sequence) }}</th>
+                <td>{{ payment.date ? date(payment.date) : '—' }}</td>
+                <td>{{ t(payment.method) }} @if (payment.reference) { <small><bdi>{{ payment.reference }}</bdi></small> }</td>
+                <td>{{ unitMoney(payment.amount, invoice.currency) }}</td>
+                <td data-print-payment-remaining>{{ unitMoney(payment.remaining, invoice.currency) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else {
+        <p>{{ t('لا توجد دفعات مسجّلة على الفاتورة.') }}</p>
+      }
+    </article>
+  }
+</dialog>

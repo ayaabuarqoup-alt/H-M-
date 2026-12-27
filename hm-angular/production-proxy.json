@@ -1,0 +1,17 @@
+{
+  "/api/production-preview": {
+    "target": "http://127.0.0.1:8771"
+  },
+  "/api/production-preview/session": {
+    "target": "http://127.0.0.1:8771"
+  },
+  "/api/production-preview/product": {
+    "target": "http://127.0.0.1:8771"
+  },
+  "/api/production-preview/product/create": {
+    "target": "http://127.0.0.1:8771"
+  },
+  "/api/production-preview/photo": {
+    "target": "http://127.0.0.1:8771"
+  }
+}

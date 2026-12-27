@@ -1,0 +1,53 @@
+<section class="panel">
+  <h2>{{ t(kind() === 'customer' ? 'العملاء' : 'الموردون') }}</h2>
+  <button type="button" class="button outline" (click)="archived.set(!archived())">{{ t(archived() ? 'عرض السجلات النشطة' : 'عرض الأرشيف') }}</button>
+  @if (editable()) {
+    <button type="button" class="button primary" (click)="openEditor('new', contactDialog)">{{ t(kind() === 'customer' ? 'إضافة عميل' : 'إضافة مورد') }}</button>
+  }
+  <dialog #contactDialog (close)="editor.set(null)" (cancel)="busy() && $event.preventDefault()">
+  @if (editor(); as draft) {
+    <h3>{{ t(draft === 'new' ? (kind() === 'customer' ? 'إضافة عميل' : 'إضافة مورد') : 'تعديل بيانات التواصل') }}</h3>
+    @if (editorError()) { <p role="alert">{{ t('تعذّر حفظ البيانات. راجعي الحقول وحاولي مرة ثانية.') }}</p> }
+    <form #form class="area-form fields" (submit)="saveContact($event, form, contactDialog)">
+      <label>{{ t('الاسم') }}<input name="name" [attr.maxlength]="kind() === 'customer' ? 80 : 100" required [readOnly]="draft !== 'new'" [value]="draft === 'new' ? '' : draft.name"></label>
+      <label>{{ t('الهاتف') }}<input name="phone" type="tel" maxlength="60" [value]="draft === 'new' ? '' : draft.phone"></label>
+      <label>{{ t('البريد الإلكتروني') }}<input name="email" type="email" maxlength="160" [value]="draft === 'new' ? '' : draft.email"></label>
+      <label>{{ t('العنوان') }}<input name="address" maxlength="240" [value]="draft === 'new' ? '' : draft.address"></label>
+      <label>{{ t('الملاحظات') }}<textarea name="notes" maxlength="500" [value]="draft === 'new' ? '' : draft.notes"></textarea></label>
+      <button type="submit" class="button primary" [disabled]="busy()">{{ t('حفظ') }}</button>
+      <button type="button" class="button outline" [disabled]="busy()" (click)="contactDialog.close()">{{ t('إلغاء') }}</button>
+    </form>
+  }
+  </dialog>
+  <div class="area-rows">
+    @for (record of records(); track record.id) {
+      @if (record.archived === archived()) {
+        <article class="area-row record">
+          <strong>{{ record.name }}</strong>
+          <div class="contact-data"><bdi>{{ record.phone }}</bdi><bdi>{{ record.email }}</bdi><span>{{ record.address }}</span><span>{{ record.notes }}</span></div>
+          @if (editable() || canArchive()) {
+            <div>
+              @if (editable()) {
+              <button type="button" class="button outline" [disabled]="busy()" (click)="openEditor(record, contactDialog)">{{ t('تعديل بيانات التواصل') }}</button>
+              }
+              @if (canArchive()) {
+              @if (record.archived) {
+                <button type="button" class="button outline" [disabled]="busy()" (click)="setArchive(record, false)">{{ t('استعادة') }}</button>
+              } @else {
+                <button type="button" class="button outline" [disabled]="busy()" (click)="archiveCandidate.set(record); confirmation.showModal()">{{ t('نقل للأرشيف') }}</button>
+              }
+              }
+            </div>
+          }
+        </article>
+      }
+    }
+  </div>
+  <dialog #confirmation (close)="archiveCandidate.set(null)" (cancel)="busy() && $event.preventDefault()">
+    @if (archiveCandidate(); as record) {
+      <p>{{ t('نقل للأرشيف') }} · {{ record.name }}</p>
+      <button type="button" class="button outline" autofocus (click)="confirmation.close()" [disabled]="busy()">{{ t('إلغاء') }}</button>
+      <button type="button" class="button primary" [disabled]="busy()" (click)="setArchive(record, true, confirmation)">{{ t('تأكيد الأرشفة') }}</button>
+    }
+  </dialog>
+</section>

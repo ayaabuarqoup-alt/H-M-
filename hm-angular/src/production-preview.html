@@ -1,0 +1,502 @@
+@let count = number();
+@let currentNotice = notice();
+<div class="factory-layout">
+  <aside class="factory-sidebar">
+    <div class="factory-sidebar-brand"><bdi>H&amp;M GROUP</bdi><span>{{ t('إدارة عمليات المصنع') }}</span></div>
+    <nav class="factory-nav" [attr.aria-label]="t('الأقسام التجريبية')">
+      @for (entry of navigation; track entry.page) {
+        <a [href]="'#' + entry.page" [attr.aria-current]="activeNavigation() === entry.page ? 'page' : null">
+          <span class="factory-nav-icon" aria-hidden="true">{{ entry.icon }}</span>{{ t(entry.title) }}
+        </a>
+      }
+    </nav>
+  </aside>
+<div class="workspace production-preview">
+  <main>
+    <header class="page-heading">
+      <div>
+        <h1 tabindex="-1">{{ t(title()) }}</h1>
+        <p>{{ t('بيانات نسخة Angular التجريبية.') }}</p>
+      </div>
+      @if (snapshot()) {
+        <label>{{ t('الحساب التجريبي') }}
+          <select #profile id="production-profile" [disabled]="busy()" (change)="selectProfile(profile)">
+            <option value="" [selected]="!viewer()">{{ t('عرض فقط') }}</option>
+            @for (entry of profiles; track entry.id) {
+              <option [value]="entry.id" [selected]="viewer()?.id === entry.id">{{ t(entry.label) }}</option>
+            }
+          </select>
+        </label>
+      }
+    </header>
+    @if (section() === 'orders' || section() === 'purchases') {
+      <nav class="panel panel-heading" [attr.aria-label]="t('المبيعات والمشتريات')">
+        <a href="#orders" class="button" [class.primary]="section() === 'orders'" [class.outline]="section() !== 'orders'"
+           [attr.aria-current]="section() === 'orders' ? 'page' : null">{{ t('المبيعات') }}</a>
+        <a href="#purchases" class="button" [class.primary]="section() === 'purchases'" [class.outline]="section() !== 'purchases'"
+           [attr.aria-current]="section() === 'purchases' ? 'page' : null">{{ t('المشتريات') }}</a>
+      </nav>
+    }
+    @if (snapshot(); as state) {
+      @if (state.enableOrderDrafts && ((section() === 'orders' && can('order-create')) || (section() === 'purchases' && can('purchase-create')))) {
+        <hm-order-drafts [drafts]="currentDrafts()" [products]="state.products" [suppliers]="state.purchasing?.suppliers ?? []" [busy]="busy()" [save]="saveOrderDraft"/>
+      }
+    }
+    @if (section() !== 'orders' && (section() !== 'receivables' || !snapshot()?.receivables) && !viewed() && notice(); as message) {
+      <p role="status" class="access-feedback" [attr.data-kind]="message.error ? 'error' : 'success'">{{ t(message.text) }}</p>
+    }
+
+    @if (failed()) {
+      <section class="panel panel-heading">
+        <p role="alert">{{ t('تعذّر تحميل البيانات. جرّبي مرة أخرى.') }}</p>
+        <button type="button" class="button outline" (click)="load()">{{ t('إعادة المحاولة') }}</button>
+      </section>
+    } @else if (!snapshot()) {
+      <p class="empty" role="status">{{ t('جارٍ تحميل البيانات…') }}</p>
+    } @else if (supplemental(); as area) {
+      @if (snapshot(); as data) {
+        <hm-workspace-areas [section]="area" [language]="language()" [theme]="theme()" [data]="data" [busy]="busy()" [saveMachineCommand]="saveMachineCommand"
+                            [createPurchase]="createPurchaseOrder" [createParty]="createParty"
+                            [machineError]="currentNotice?.error ? t(currentNotice!.text) : ''" (machineDialogOpened)="notice.set(null)"
+                            (refresh)="load()" (languageChanged)="languageChanged.emit()" (themeChanged)="themeChanged.emit()"
+                            (purchaseSaved)="savePurchase($event)" (companyInvoiceSaved)="saveCompanyInvoiceDetails($event)"/>
+      }
+    } @else if (section() === 'dashboard' || section() === 'products' || section() === 'materials') {
+      @if (snapshot(); as data) {
+        <hm-factory-overview [language]="language()"
+                             [section]="section() === 'dashboard' ? 'dashboard' : section() === 'materials' ? 'materials' : 'products'"
+                             [catalog]="data.catalog" [productMaterials]="data.productMaterials" [workOrders]="data.workOrders"
+                             [machines]="data.machines" [molds]="data.molds ?? []" [sales]="data.dashboardSales" [stock]="data.stockOverview"
+                             [maintenanceAlertRecords]="data.maintenanceAlertRecords ?? []" [showMaintenanceAlerts]="data.showMaintenanceAlerts ?? false"
+                             [showProductionAlerts]="data.showProductionAlerts ?? false"
+                             [orders]="data.customerOrders" [metadata]="data.productMetadata"
+                             [canEditProduct]="data.canEditProduct" [nextProductCode]="data.nextProductCode ?? null"
+                             [nextRawMaterialNumber]="data.nextRawMaterialNumber ?? null"
+                             [defaultCurrency]="data.defaultTransactionCurrency ?? 'JOD'"
+                             [archivedRawMaterials]="data.archivedRawMaterials ?? []" [setRawArchived]="setRawArchived"
+                             [canReadProductionCost]="data.canReadProductionCost" [saving]="busy()"
+                             [saveAssembly]="saveProductAssembly" [archiveProduct]="archiveCatalogProduct"
+                             [materialCosts]="data.productionMaterialCosts" [importedCosts]="data.importedCosts"
+                             [assemblyCosts]="data.productAssemblyCosts ?? {}" [purchaseStockReceipts]="data.purchaseStockReceipts"
+                             [createCatalogItem]="createCatalogItem"
+                             (editStarted)="notice.set(null)" (productSaved)="saveProductMetadata($event)"/>
+      }
+    } @else if (section() === 'receivables') {
+      @if (snapshot()?.receivables; as data) {
+        <hm-receivables-preview [language]="language()" [data]="data" [busy]="busy()"
+                               [companyDetails]="snapshot()?.companyInvoiceDetails ?? null"
+                               [canInvoice]="can('customer-invoice-create')" [canPay]="can('customer-payment-create')" [canReturn]="can('customer-return-create')"
+                               [feedback]="currentNotice ? t(currentNotice.text) : ''" [feedbackError]="currentNotice?.error ?? false"
+                               (opened)="notice.set(null)" (refresh)="load()" (invoice)="saveCustomerInvoice($event)"
+                               (payment)="saveCustomerPayment($event)" (salesReturn)="saveSalesReturn($event)"/>
+      } @else {
+        <p class="panel empty" role="status">{{ t('اختاري موظف المحاسبة أو أحد الشريكين لعرض حسابات العملاء.') }}</p>
+      }
+    } @else if (section() === 'orders') {
+      @if (snapshot(); as data) {
+        @if (data.customerOrders; as orders) {
+          <hm-orders-preview [language]="language()" [orders]="orders" [products]="data.products" [workOrders]="data.workOrders"
+                             [catalog]="data.catalog" [customers]="data.customerDirectory ?? []" [defaultCurrency]="data.defaultTransactionCurrency ?? 'JOD'"
+                             [enableProgress]="data.enableOrderProgress ?? false" [enableDrafts]="data.enableOrderDrafts ?? false" [canCreate]="can('order-create')" [create]="createCustomerOrder"
+                             [canAddCustomer]="can('customer-create')" [createCustomer]="createSalesCustomer"
+                             [enableFilters]="data.enableOrderFilters ?? false"
+                             [stock]="data.stockOverview" [canDeliver]="can('sale-record')" [busy]="busy()"
+                             [feedback]="currentNotice ? t(currentNotice.text) : ''" [feedbackError]="currentNotice?.error ?? false"
+                             (refresh)="load()" (opened)="notice.set(null)" (deliver)="saveDelivery($event)"/>
+        } @else {
+          <p class="panel empty" role="status">{{ t('اختاري حسابًا تجريبيًا لعرض طلبات العملاء.') }}</p>
+        }
+      }
+    } @else if (section() === 'stock') {
+      @if (snapshot(); as data) {
+        @if (data.stockOverview; as balances) {
+          <hm-stock-preview [language]="language()" [balances]="balances" [products]="data.products" [workOrders]="data.workOrders" (refresh)="load()"/>
+        } @else {
+          <p class="panel empty" role="status">{{ t('اختاري موظف المستودع أو موظف المبيعات أو أحد الشريكين لعرض المخزون.') }}</p>
+        }
+      }
+    } @else {
+      <div class="partner-metrics production-live-metrics">
+        @for (metric of metrics(); track metric[0]) {
+          <article class="partner-metric">
+            <span>{{ t(metric[0]) }}</span><strong>{{ count.format(metric[1]) }}</strong><small>{{ t('قطعة') }}</small>
+          </article>
+        }
+      </div>
+      <section class="panel order-demand" aria-labelledby="production-filters-title">
+        <div class="panel-heading">
+          <h2 id="production-filters-title">{{ t('الآلات') }}</h2>
+          <a class="button primary" href="#machines">{{ t('إدارة الآلات والقوالب') }}</a>
+          @if (can('production-plan')) {
+            <button type="button" class="button primary" [disabled]="busy()" (click)="openPlan(planDialog)">{{ t('إنشاء أمر تشغيل') }}</button>
+          }
+          <div class="production-filters">
+            <label>{{ t('الشفت') }}
+              <select id="production-shift" #shiftInput (change)="shift.set(shiftInput.value)">
+                <option value="all">{{ t('كل الشفتات') }}</option>
+                <option value="morning">{{ t(shifts.morning) }}</option>
+                <option value="evening">{{ t(shifts.evening) }}</option>
+                <option value="night">{{ t(shifts.night) }}</option>
+              </select>
+            </label>
+            <label>{{ t('تاريخ التشغيل') }}
+              <input id="production-date" type="date" #dateInput (input)="date.set(dateInput.value)">
+            </label>
+            <label>{{ t('القالب المستخدم') }}
+              <select id="production-mold-filter" #moldFilterInput [value]="moldFilter()"
+                      aria-controls="production-orders" (change)="moldFilter.set(moldFilterInput.value)">
+                <option value="">{{ t('كل القوالب') }}</option>
+                @for (mold of orderedMolds(); track mold.id) {
+                  <option [value]="mold.id">
+                    {{ number().format(mold.id) }} · {{ mold.name }}{{ mold.archived ? ' (' + t('مؤرشف') + ')' : '' }}
+                  </option>
+                }
+              </select>
+            </label>
+            <label>{{ t('الحالة') }}
+              <select id="production-status" #statusInput (change)="status.set(statusInput.value)">
+                <option value="all">{{ t('كل الحالات') }}</option>
+                <option value="open">{{ t('الأوامر المفتوحة') }}</option>
+                <option value="receipt">{{ t('جاهز للاستلام') }}</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="production-machines">
+          @for (entry of machines(); track entry.id) {
+            <button type="button" class="production-machine" [attr.data-production-machine]="entry.id"
+                    [attr.aria-pressed]="machine() === entry.id" aria-controls="production-orders"
+                    (click)="selectMachine(entry.id, orderHeading)">
+              <bdi class="production-machine-code">{{ entry.code || entry.id }}</bdi>
+              @if (entry.model) { <small><bdi>{{ entry.model }}</bdi></small> }
+              <small>{{ t('أوامر مفتوحة: {count}', { count: count.format(entry.open) }) }}</small>
+            </button>
+          }
+        </div>
+      </section>
+      <section class="panel order-demand" aria-labelledby="production-orders-title">
+        <div class="panel-heading production-orders-heading">
+          <h2 id="production-orders-title" #orderHeading tabindex="-1">
+            @if (machine()) { {{ t('أوامر تشغيل الآلة') }} <bdi>{{ machineLabel(machine()) }}</bdi> }
+            @else { {{ t('أوامر التشغيل') }} }
+          </h2>
+          @if (machine()) {
+            <button type="button" class="text-button" (click)="selectMachine(machine(), orderHeading)">{{ t('كل الآلات') }}</button>
+          }
+        </div>
+        @if (selectedMachine()?.purpose; as purpose) {
+          <dl class="details"><div><dt>{{ t('وظيفة الآلة') }}</dt><dd>{{ purpose }}</dd></div></dl>
+        }
+        <div class="table-wrap" id="production-orders">
+          @if (visible().length) {
+            <table>
+              <thead><tr>
+                <th scope="col">{{ t('أمر التشغيل') }}</th><th scope="col">{{ t('طلب العميل') }}</th>
+                <th scope="col">{{ t('الآلة') }}</th><th scope="col">{{ t('القالب المستخدم') }}</th><th scope="col">{{ t('الشفت والتاريخ') }}</th>
+                <th scope="col">{{ t('الإنتاج السليم / المستهدف') }}</th><th scope="col">{{ t('التالف') }}</th>
+                <th scope="col">{{ t('الحالة') }}</th>
+              </tr></thead>
+              <tbody>
+                @for (order of visible(); track order.id) {
+                  @let currentStatus = state(order);
+                  <tr>
+                    <td><span aria-hidden="true" class="compact-cell-label">{{ t('أمر التشغيل') }}</span>
+                      <button type="button" class="text-button" dir="ltr" (click)="openOrder(order, details)">MO-{{ order.id }}</button>
+                      <small class="partner-table-note">{{ product(order.product) }}</small>
+                    </td>
+                    <td><span aria-hidden="true" class="compact-cell-label">{{ t('طلب العميل') }}</span><bdi>SO-{{ order.orderId }}</bdi></td>
+                    <td><span aria-hidden="true" class="compact-cell-label">{{ t('الآلة') }}</span><bdi>{{ machineLabel(order.machine) }}</bdi></td>
+                    <td data-work-table-mold><span aria-hidden="true" class="compact-cell-label">{{ t('القالب المستخدم') }}</span>
+                      <bdi>{{ workMoldLabel(order) }}</bdi>
+                    </td>
+                    <td><span aria-hidden="true" class="compact-cell-label">{{ t('الشفت والتاريخ') }}</span>
+                      {{ t(shifts[order.shift]) }}<small class="partner-table-note">{{ dateLabel(order.workDate) }}</small>
+                    </td>
+                    <td><span aria-hidden="true" class="compact-cell-label">{{ t('الإنتاج السليم / المستهدف') }}</span>
+                      {{ t('{actual} من {target}', { actual: count.format(order.good), target: count.format(order.target) }) }}
+                    </td>
+                    <td><span aria-hidden="true" class="compact-cell-label">{{ t('التالف') }}</span>{{ count.format(order.scrap) }}</td>
+                    <td><span aria-hidden="true" class="compact-cell-label">{{ t('الحالة') }}</span>
+                      <span class="badge" [class]="currentStatus.tone">{{ t(currentStatus.label) }}</span>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          } @else {
+            <p class="empty" role="status">{{ t(machine() ? 'لا توجد أوامر تشغيل لهذه الآلة حسب الفلاتر الحالية.' : 'لا توجد أوامر تشغيل لهذا الاختيار.') }}</p>
+          }
+        </div>
+      </section>
+      <dialog #planDialog aria-labelledby="production-plan-title" (cancel)="busy() && $event.preventDefault()">
+        <div class="dialog-heading"><h2 id="production-plan-title">{{ t('إنشاء أمر تشغيل') }}</h2></div>
+        @if (notice()?.error) { <p class="form-error" role="alert">{{ t(notice()!.text) }}</p> }
+        @if (plannableOrders().length) {
+          <form id="production-plan-form" #planForm (submit)="savePlan($event, planForm, planDialog)">
+            <div class="fields">
+              <label>{{ t('طلب العميل') }}
+                <select #customerOrder name="orderId" required [value]="planOrder()" (change)="changePlanOrder(customerOrder.value)">
+                  <option value="">{{ t('اختاري طلب العميل') }}</option>
+                  @for (order of plannableOrders(); track order.id) {
+                    <option [value]="order.id">SO-{{ order.id }} · {{ product(order.product) }} · {{ count.format(order.remaining) }}</option>
+                  }
+                </select>
+              </label>
+              <label>{{ t('الآلة') }}
+                <select #planMachineInput name="machine" required [value]="planMachine()" (change)="changePlanMachine(planMachineInput.value)">
+                  <option value="">{{ t('اختاري الآلة') }}</option>
+                  @for (entry of machines(); track entry.id) {
+                    <option [value]="entry.id">{{ entry.code || entry.id }}</option>
+                  }
+                </select>
+              </label>
+              <label>{{ t('القالب المستخدم') }}
+                <select #planMoldInput name="moldId" [required]="planMolds().length > 0"
+                        [disabled]="!planMolds().length"
+                        [value]="planMold()" (change)="planMold.set(planMoldInput.value)">
+                  <option value="">{{ t('اختاري القالب') }}</option>
+                  @for (mold of planMolds(); track mold.id) {
+                    <option [value]="mold.id">{{ number().format(mold.id) }} · {{ mold.name }}</option>
+                  }
+                </select>
+                @if (!planMolds().length) {
+                  <small>{{ t('ما في قوالب نشطة.') }}</small>
+                } @else if (suggestedPlanMold(); as suggested) {
+                  <small>{{ t('القالب المقترح من بطاقة المنتج') }} · <bdi>{{ number().format(suggested.id) }} · {{ suggested.name }}</bdi></small>
+                }
+              </label>
+              <label>{{ t('الشفت') }}
+                <select name="shift" required>
+                  <option value="morning">{{ t(shifts.morning) }}</option>
+                  <option value="evening">{{ t(shifts.evening) }}</option>
+                  <option value="night">{{ t(shifts.night) }}</option>
+                </select>
+              </label>
+              <label>{{ t('تاريخ التشغيل') }}<input name="workDate" type="date" required></label>
+              <label>{{ t('المستهدف') }}<input name="target" type="number" min="1" step="1" required
+                    [max]="planningOrder()?.remaining ?? 1" [value]="planningOrder()?.remaining ?? ''"></label>
+            </div>
+            <div class="dialog-actions">
+              <button type="button" class="button outline" [disabled]="busy()" (click)="planDialog.close()">{{ t('إلغاء') }}</button>
+              <button type="submit" class="button primary" [disabled]="busy()">{{ t('حفظ أمر التشغيل') }}</button>
+            </div>
+          </form>
+        } @else {
+          <p>{{ t('ما في طلبات عملاء فيها كمية متبقية للتخطيط.') }}</p>
+          <div class="dialog-actions"><button type="button" class="button outline" (click)="planDialog.close()">{{ t('إغلاق') }}</button></div>
+        }
+      </dialog>
+    }
+
+    <dialog #details aria-labelledby="production-details-title" (close)="closeOrder()" (cancel)="busy() && $event.preventDefault()">
+      <div class="dialog-heading">
+        <h2 id="production-details-title">{{ t('تفاصيل أمر التشغيل') }} @if (viewed(); as order) { <bdi>MO-{{ order.id }}</bdi> }</h2>
+        @if (viewed(); as order) {
+          <button type="button" class="button outline" [hmPrintRecord]="details" [printTitle]="t('تفاصيل أمر التشغيل')" [printReference]="'MO-' + order.id">{{ t('طباعة / حفظ PDF') }}</button>
+        }
+        <button type="button" class="icon-button" [disabled]="busy()" [attr.aria-label]="t('إغلاق')" (click)="details.close()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      @if (viewed(); as order) {
+        @if (notice(); as message) {
+          <p role="status" class="access-feedback" [attr.data-kind]="message.error ? 'error' : 'success'">{{ t(message.text) }}</p>
+        }
+        <dl class="details">
+          <div><dt>{{ t('الصنف') }}</dt><dd>{{ product(order.product) }}</dd></div>
+          <div><dt>{{ t('الحالة') }}</dt><dd>{{ t(state(order).label) }}</dd></div>
+          <div><dt>{{ t('الآلة') }}</dt><dd><bdi>{{ machineLabel(order.machine) }}</bdi></dd></div>
+          @if (order.moldName) {
+            <div><dt>{{ t('القالب المستخدم') }}</dt>
+              <dd data-work-mold><bdi>{{ workMoldLabel(order) }}</bdi></dd>
+            </div>
+          }
+          <div><dt>{{ t('الشفت والتاريخ') }}</dt><dd>{{ t(shifts[order.shift]) }} · {{ dateLabel(order.workDate) }}</dd></div>
+          <div><dt>{{ t('المستهدف') }}</dt><dd>{{ count.format(order.target) }}</dd></div>
+          <div><dt>{{ t('الإنتاج السليم') }}</dt><dd>{{ count.format(order.good) }}</dd></div>
+          <div><dt>{{ t('التالف') }}</dt><dd>{{ count.format(order.scrap) }}</dd></div>
+          <div><dt>{{ t('تم استلامه في المخزون') }}</dt><dd>{{ count.format(order.received) }}</dd></div>
+          <div><dt>{{ t('جاهز للاستلام') }}</dt><dd>{{ count.format(order.good - order.received) }}</dd></div>
+        </dl>
+        @if (can('production-receive')) {
+          <section class="production-step">
+            <h3>{{ t('استلام المنتج الجاهز') }}</h3>
+            @if (stockFor(order.product); as stock) {
+              <dl class="material-totals" aria-live="polite">
+                <div><dt>{{ t('رصيد الصنف في المخزون') }}</dt><dd data-finished-on-hand>{{ count.format(stock.onHand) }} {{ t('قطعة') }}</dd></div>
+                <div><dt>{{ t('الكمية المحجوزة') }}</dt><dd data-finished-reserved>{{ count.format(stock.reserved) }} {{ t('قطعة') }}</dd></div>
+                <div><dt>{{ t('المتاح للبيع') }}</dt><dd data-finished-available>{{ count.format(stock.available) }} {{ t('قطعة') }}</dd></div>
+              </dl>
+            }
+            @if (order.good > order.received) {
+              <form id="finished-receipt-form" class="production-receipt" (submit)="receiveFinished($event, receiptQuantity, order)">
+                <label>{{ t('الكمية المستلمة الآن') }}
+                  <input #receiptQuantity name="quantity" type="number" min="1" [max]="order.good - order.received" step="1" required>
+                </label>
+                <button type="submit" class="button primary" [disabled]="busy()">{{ t('استلام إلى المخزون') }}</button>
+              </form>
+            } @else {
+              <p>{{ t('ما في قطع جاهزة للاستلام على هذا الأمر.') }}</p>
+            }
+          </section>
+        }
+        @if (order.materials.length) {
+          <section class="production-step">
+            <h3>{{ t('المواد الخام لأمر التشغيل') }}</h3>
+            @if (can('material-consume')) {
+              <p>{{ t('سجّلي الكمية المستخدمة فعليًا لإنتاج {product} من المواد المصروفة لهذا الأمر.', { product: product(order.product) }) }}</p>
+            }
+            @for (material of order.materials; track material.material) {
+              <div class="work-material">
+                <strong>{{ product(material.material) }}</strong>
+                <dl class="material-totals">
+                  <div><dt>{{ t('المصروف') }}</dt><dd>{{ weight(material.issued) }}</dd></div>
+                  <div><dt>{{ t('المستهلك') }}</dt><dd>{{ weight(material.consumed) }}</dd></div>
+                  <div><dt>{{ t('المرتجع') }}</dt><dd>{{ weight(material.returned) }}</dd></div>
+                  <div><dt>{{ t('المتبقي على الأمر') }}</dt><dd>{{ weight(material.balance) }}</dd></div>
+                </dl>
+                @let actions = materialActions(order, material);
+                @if (actions.length) {
+                  <form #materialForm class="production-receipt material-movement-form"
+                        (submit)="saveMaterial($event, materialForm, order, material)">
+                    <label>{{ t('نوع الحركة') }}
+                      <select #movement name="kind" (change)="movementAmount.value = ''">
+                        @for (action of actions; track action.id) {
+                          <option [value]="action.id">{{ t(action.label) }}</option>
+                        }
+                      </select>
+                    </label>
+                    @let limit = materialLimit(material, movement.value || actions[0].id);
+                    <label>{{ t('الكمية بالكيلوغرام') }}
+                      <input #movementAmount name="kilograms" type="number" min="0.001" step="0.001" [max]="limit / 1000" required>
+                      <small>{{ t('المتاح لهذه الحركة: {quantity}', { quantity: weight(limit) }) }}</small>
+                    </label>
+                    <button type="submit" class="button primary" [disabled]="busy() || !limit">{{ t('حفظ حركة المادة') }}</button>
+                  </form>
+                  @if (actions.length === 1 && actions[0].id === 'material-consume' && !material.balance) {
+                    <small>{{ t('ما في رصيد مصروف متبقّي لتسجيل الاستهلاك.') }}</small>
+                  }
+                }
+                @if (material.history.length) {
+                  <div class="purchase-receipt-log">
+                    <h3>{{ t('حركات المواد الخام') }}</h3>
+                    <ul>
+                      @for (movement of material.history; track movement.id) {
+                        <li #materialDocument>
+                          <strong>{{ t(movementLabels[movement.kind]) }}</strong><span>{{ product(material.material) }}</span>
+                          <span>{{ weight(movement.grams) }}</span><span>{{ timeLabel(movement.recordedAt) }}</span>
+                          <button type="button" class="text-button" [hmPrintRecord]="materialDocument" [printTitle]="product(order.product)"
+                                  [printReference]="'MO-' + order.id + ' · RM-' + movement.id">{{ t('طباعة / حفظ PDF') }}</button>
+                        </li>
+                      }
+                    </ul>
+                  </div>
+                }
+              </div>
+            }
+          </section>
+        } @else if (can('material-consume') && !order.closedAt) {
+          <section class="production-step">
+            <h3>{{ t('المواد الخام لأمر التشغيل') }}</h3>
+            <p>{{ t('اربطي المواد الخام المخزّنة بالكيلو من بطاقة المنتج حتى تظهر على أمر التشغيل.') }}</p>
+          </section>
+        }
+        @if (!order.closedAt && can('production-log')) {
+          <form #outputForm class="production-step" id="work-output-form"
+                (input)="readOutput(outputForm)" (submit)="saveOutput($event, outputForm, order)">
+            <h3>{{ t('تسجيل الإنتاج والتالف') }}</h3>
+            <div class="fields">
+              <label>{{ t('الكمية السليمة الآن') }}
+                <input #goodInput name="good" type="number" min="0" [max]="order.target - order.good" step="1" value="0" required>
+              </label>
+              <label>{{ t('الكمية التالفة الآن') }}
+                <input #scrapInput name="scrap" type="number" min="0" max="1000000" step="1" value="0" required>
+              </label>
+              <label>{{ t('سبب التالف') }}<input name="scrapReason" maxlength="160" [required]="scrapInput.valueAsNumber > 0"></label>
+            </div>
+            @if (massBalance(); as balance) {
+              <fieldset class="output-mass-fields">
+                <legend>{{ t('أوزان الإنتاج بالكيلوغرام') }}</legend>
+                <label>{{ t('وزن القطعة السليمة الواحدة') }}
+                  <input name="goodPieceKg" type="number" min="0.001" max="1000000" step="0.001"
+                         [required]="goodInput.valueAsNumber > 0" [disabled]="!(goodInput.valueAsNumber > 0)">
+                </label>
+                <label>{{ t('إجمالي وزن القطع التالفة') }}
+                  <input name="scrapKg" type="number" min="0.001" max="1000000" step="0.001"
+                         [required]="scrapInput.valueAsNumber > 0" [disabled]="!(scrapInput.valueAsNumber > 0)">
+                </label>
+                <label>{{ t('فاقد التشغيل') }}
+                  <input name="lossKg" type="number" min="0" max="1000000" step="0.001" required>
+                  <small>{{ t('أدخلي صفر إذا ما في فاقد.') }}</small>
+                </label>
+              </fieldset>
+              <div class="output-mass-summary" aria-live="polite" aria-atomic="true">
+                <dl class="material-totals">
+                  <div><dt>{{ t('المستهلك المسجّل على الأمر') }}</dt><dd>{{ weight(balance.consumed) }}</dd></div>
+                  <div><dt>{{ t('الوزن الموثّق سابقًا على الأمر') }}</dt><dd>{{ weight(balance.previous) }}</dd></div>
+                  @if (balance.included !== null) {
+                    <div><dt>{{ t('إجمالي الأوزان الموثّقة بعد الحفظ') }}</dt><dd>{{ weight(balance.previous + balance.included) }}</dd></div>
+                  }
+                </dl>
+                <p class="mass-difference" data-mass-difference [attr.data-unbalanced]="balance.difference !== null && balance.difference !== 0">
+                  {{ balance.difference === null ? t('أكملي الكميات والأوزان ليظهر الفرق قبل الحفظ.') : differenceLabel(balance.difference) }}
+                </p>
+                @if (balance.incompleteHistory) {
+                  <small>{{ t('في سجلات سابقة بدون أوزان. المقارنة مبنية على الأوزان الموثّقة فقط.') }}</small>
+                }
+              </div>
+            }
+            <div class="dialog-actions">
+              <button type="submit" class="button primary" [disabled]="busy()">{{ t('حفظ سجل الإنتاج') }}</button>
+            </div>
+          </form>
+        }
+        <section class="production-step purchase-receipt-log">
+          <h3>{{ t('سجل الإنتاج والتالف') }}</h3>
+          @if (!order.logs.length) {
+            <p>{{ t('ما في تسجيل إنتاج لهذا الأمر حتى الآن.') }}</p>
+          } @else {
+            <ul>
+              @for (log of order.logs; track log.id) {
+                <li #productionLogDocument>
+                  <span>{{ timeLabel(log.recordedAt) }}</span>
+                  <strong>{{ t('{good} سليمة، {scrap} تالفة', { good: count.format(log.good), scrap: count.format(log.scrap) }) }}</strong>
+                  @if (log.scrapReason) { <span>{{ log.scrapReason }}</span> }
+                  @if (log.goodPieceGrams !== null && log.scrapGrams !== null && log.lossGrams !== null && log.differenceGrams !== null) {
+                    <small>{{ t('وزن القطعة السليمة الواحدة') }} {{ weight(log.goodPieceGrams) }} ·
+                      {{ t('إجمالي وزن القطع التالفة') }} {{ weight(log.scrapGrams) }} ·
+                      {{ t('فاقد التشغيل') }} {{ weight(log.lossGrams) }} · {{ t('الفرق') }} {{ weight(log.differenceGrams) }}</small>
+                  }
+                  <button type="button" class="text-button" [hmPrintRecord]="productionLogDocument" [printTitle]="t('سجل الإنتاج والتالف') + ' · ' + product(order.product)"
+                          [printReference]="'MO-' + order.id + ' · ' + log.id">{{ t('طباعة / حفظ PDF') }}</button>
+                </li>
+              }
+            </ul>
+          }
+        </section>
+        @if (order.receipts.length) {
+          <section class="production-step purchase-receipt-log">
+            <h3>{{ t('سجل استلام المنتج الجاهز') }}</h3>
+            <ul>
+              @for (receipt of order.receipts; track receipt.id) {
+                <li #productionReceiptDocument>
+                  <bdi>PR-{{ receipt.id }}</bdi><bdi>MO-{{ order.id }}</bdi><strong>{{ count.format(receipt.quantity) }} {{ t('قطعة') }}</strong><span>{{ timeLabel(receipt.receivedAt) }}</span>
+                  @if (receipt.componentIssues?.length) {
+                    <ul>
+                      @for (issue of receipt.componentIssues; track issue.componentId) {
+                        <li>{{ t('خصم مكوّن تجميع') }} · <bdi>{{ product(issue.componentId) }}</bdi> · {{ count.format(issue.quantityMicros / 1000000) }} {{ t('قطعة') }}</li>
+                      }
+                    </ul>
+                  }
+                  <button type="button" class="text-button" [hmPrintRecord]="productionReceiptDocument" [printTitle]="t('استلام المنتج الجاهز') + ' · ' + product(order.product)"
+                          [printReference]="'PR-' + receipt.id">{{ t('طباعة / حفظ PDF') }}</button>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+      }
+    </dialog>
+  </main>
+</div>
+</div>

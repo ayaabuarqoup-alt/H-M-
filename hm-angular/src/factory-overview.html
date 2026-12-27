@@ -1,0 +1,934 @@
+<ng-template #materialFields>
+  <fieldset class="product-machines product-material-options">
+    <legend>{{ t('المواد الخام') }}</legend>
+    <div class="product-material-controls">
+      <label>{{ t('اختاري مادة من الدليل') }}
+        <select #materialPicker data-card-material-picker [disabled]="!availableCardMaterials().length || saving()"
+                (change)="selectCardMaterial(materialPicker)">
+          <option value="">{{ t('اختاري المادة الخام') }}</option>
+          @for (material of availableCardMaterials(); track material.id) {
+            <option [value]="material.id">{{ rawMaterialLabel(material.id) }}</option>
+          }
+        </select>
+      </label>
+      <button type="button" class="button outline" data-inline-material [disabled]="saving() || readingPhoto()"
+              (click)="openInlineMaterial(inlineMaterialDialog)">{{ t('إضافة مادة خام') }}</button>
+    </div>
+    @if (!selectableCardMaterials().length) {
+      <small>{{ t('ما في مواد خام متاحة للاختيار. أضيفي مادة خام من نفس البطاقة.') }}</small>
+    } @else if (!availableCardMaterials().length) {
+      <small>{{ t('اخترتِ كل المواد الخام المتاحة.') }}</small>
+    }
+    @if (selectedRawMaterialIds().length || legacyMaterialDraft().length) {
+      <ul class="product-material-selection">
+        @for (id of selectedRawMaterialIds(); track id) {
+          <li [attr.data-selected-raw-material]="id">
+            <bdi>{{ rawMaterialLabel(id) }}</bdi>
+            <button type="button" class="text-button" [disabled]="saving()" [attr.aria-label]="t('إزالة المادة') + ' ' + rawMaterialName(id)"
+                    (click)="removeCardMaterial(id)">{{ t('إزالة') }}</button>
+          </li>
+        }
+        @for (material of legacyMaterialDraft(); track material) {
+          <li [attr.data-legacy-raw-material]="material">
+            <bdi>{{ material }}</bdi> <small>{{ t('قيمة قديمة') }}</small>
+            <button type="button" class="text-button" [disabled]="saving()" [attr.aria-label]="t('إزالة المادة') + ' ' + material"
+                    (click)="removeLegacyMaterial(material)">{{ t('إزالة') }}</button>
+          </li>
+        }
+      </ul>
+    }
+  </fieldset>
+</ng-template>
+<ng-template #rawMaterialFields>
+  <div class="fields">
+    <p>{{ t('رقم المادة الخام') }} ·
+      <strong data-next-raw-material-number>{{ nextRawMaterialNumber() == null ? t('يُحدَّد عند الحفظ') : number().format(nextRawMaterialNumber()!) }}</strong>
+    </p>
+    <label>{{ t('اسم الصنف') }}<input name="name" maxlength="100" required></label>
+    <label>{{ t('وحدة المخزون') }}
+      <select name="unit"><option value="kg">{{ t('كيلو') }}</option><option value="piece">{{ t('قطعة') }}</option></select>
+      <small>{{ t('للمادة المخزّنة بالكيلو، اختاري شوال أو كيلو عند إدخال الكمية في أمر الشراء.') }}</small>
+    </label>
+    <p>{{ t('المصدر') }} · {{ t('مستورد') }}</p>
+  </div>
+</ng-template>
+<dialog #inlineMaterialDialog aria-labelledby="inline-material-title" (cancel)="saving() && $event.preventDefault()">
+  <div class="dialog-heading"><h2 id="inline-material-title">{{ t('إضافة مادة خام') }}</h2></div>
+  @if (inlineMaterialError()) { <p class="form-error" role="alert">{{ t(inlineMaterialError()) }}</p> }
+  <form id="inline-material-form" #inlineMaterialForm (submit)="createInlineMaterial($event, inlineMaterialForm, inlineMaterialDialog)">
+    <ng-container [ngTemplateOutlet]="rawMaterialFields"></ng-container>
+    <div class="dialog-actions">
+      <button type="button" class="button outline" [disabled]="saving()" (click)="inlineMaterialDialog.close()">{{ t('إلغاء') }}</button>
+      <button type="submit" class="button primary" [disabled]="saving()">{{ t('حفظ المادة الخام') }}</button>
+    </div>
+  </form>
+</dialog>
+<ng-template #weightField let-name="name" let-label="label" let-value="value">
+  <label>
+    {{ t(label) }}
+    <span class="net-weight-control">
+      <input #netWeightInput [name]="name" type="number" inputmode="decimal" min="0.01" max="1000000" step="0.01"
+             [value]="value == null ? '' : value.toFixed(2)" (blur)="formatNetWeightInput(netWeightInput)">
+      <bdi class="net-weight-unit" aria-hidden="true">غم (g)</bdi>
+    </span>
+  </label>
+</ng-template>
+<ng-template #capacityFields let-value="value">
+  <label>{{ t('وحدة السعة') }}
+    <select #capacityUnitSelect (change)="changeCapacityUnit(capacityUnitSelect.value)">
+      @for (unit of capacityOptions; track unit) {
+        <option [value]="unit" [selected]="selectedCapacityUnit() === unit">{{ t(capacityUnitLabels[unit]) }}</option>
+      }
+    </select>
+  </label>
+  <label class="capacity-value" [hidden]="selectedCapacityUnit() === 'na'">{{ t('قيمة السعة') }}
+    <input name="capacityValue" type="number" min="0.001" max="10000000" step="0.001"
+           [disabled]="selectedCapacityUnit() === 'na'" [value]="value ?? ''">
+  </label>
+</ng-template>
+<ng-template #packagingFields let-packUnit="packUnit" let-packCount="packCount">
+  <label>{{ t('طريقة التعبئة') }}
+    <select name="packUnit">
+      <option value="" [selected]="!packUnit">{{ t('اختاري طريقة التعبئة') }}</option>
+      @if (packUnit && !packingMethods.includes(packUnit)) {
+        <option [value]="packUnit" selected>{{ packUnit }}</option>
+      }
+      @for (method of packingMethods; track method) {
+        <option [value]="method" [selected]="packUnit === method">{{ t(method) }}</option>
+      }
+    </select>
+  </label>
+  @if (showPackCount()) {
+    <label>{{ t('عدد القطع في العبوة') }}
+      <input #packCountInput name="packCount" type="number" min="1" max="1000000" step="1" [value]="packCount ?? ''">
+    </label>
+  } @else {
+    <div class="pack-count-action">
+      <button type="button" class="button outline" (click)="addPackCount()">{{ t('إضافة العدد') }}</button>
+    </div>
+  }
+</ng-template>
+@if (section() === 'dashboard') {
+  <section class="factory-hero">
+    <div class="factory-hero-copy">
+      <h2><bdi>H&amp;M Group</bdi></h2>
+      <p>{{ t('متابعة عمليات مصنع العبوات البلاستيكية') }}</p>
+      <div class="factory-hero-links">
+        <a href="#production">{{ t('أوامر التشغيل') }}</a>
+        <a href="#products">{{ t('بطاقات المنتجات') }}</a>
+      </div>
+    </div>
+  </section>
+
+  @if (showMaintenanceAlerts()) {
+    <section class="panel factory-panel" aria-labelledby="maintenance-alerts-title">
+      <header><h2 id="maintenance-alerts-title">{{ t('تنبيهات الصيانة الأسبوعية') }}</h2>
+        <a class="text-button" href="#machines">{{ t('إدارة الآلات والقوالب') }}</a>
+      </header>
+      <div class="factory-list">
+        @for (entry of maintenanceAlerts(); track entry.id) {
+          <div [attr.data-maintenance-alert]="entry.name">
+            <strong><bdi>{{ entry.name }}</bdi></strong>
+            <time [attr.datetime]="entry.due.toISOString()">{{ maintenanceDate().format(entry.due) }}</time>
+            <span class="badge" [class]="entry.status === 'overdue' ? 'accounting' : entry.status === 'soon' ? 'supervisor' : 'neutral'"
+                  [attr.data-maintenance-status]="entry.status">{{ t(maintenanceStatusLabels[entry.status]) }}</span>
+          </div>
+        } @empty { <p class="empty">{{ t('ما في صيانة أسبوعية مسجّلة للآلات النشطة.') }}</p> }
+      </div>
+    </section>
+  }
+
+  @if (showProductionAlerts()) {
+    <section class="panel factory-panel" aria-labelledby="production-alerts-title">
+      <header><h2 id="production-alerts-title">{{ t('تنبيهات تسجيل الإنتاج والتالف') }}</h2>
+        <a class="text-button" href="#reports">{{ t('تقرير القوالب') }}</a>
+      </header>
+      <div class="factory-list" aria-live="polite">
+        @if (productionAlertError()) { <p>{{ t('تعذّر تحديث تنبيهات الإنتاج.') }}</p> }
+        @if (productionAlerts(); as entries) {
+          @for (entry of entries; track entry.id) {
+            <div [attr.data-production-alert]="entry.workOrderId">
+              <strong><bdi>MO-{{ entry.workOrderId }}</bdi> · {{ t(entry.product) }} · <bdi>{{ entry.machine }}</bdi></strong>
+              <span>{{ t(productionAlertShifts[entry.shift]) }} · <bdi>{{ entry.workDate }}</bdi></span>
+              <span>{{ t('الإنتاج السليم') }} {{ amount(entry.good) }} · {{ t('التالف') }} {{ amount(entry.scrap) }}</span>
+              @if (entry.scrapReason) { <span>{{ t('سبب التالف') }} · {{ entry.scrapReason }}</span> }
+              <small>{{ t(entry.recordedBy) }} · <time [attr.datetime]="entry.recordedAt">{{ productionAlertTime(entry.recordedAt) }}</time></small>
+            </div>
+          } @empty { <p class="empty">{{ t('ما في حركات إنتاج مسجّلة.') }}</p> }
+        }
+      </div>
+    </section>
+  }
+
+  <div class="factory-metrics">
+    <a class="factory-metric factory-blue" href="#production">
+      <span>{{ t('الإنتاج السليم') }}</span><strong>{{ amount(totals().good) }} <small>{{ t('قطعة') }}</small></strong>
+      <small>{{ t('المسجّل في أوامر التشغيل') }}</small>
+    </a>
+    <a class="factory-metric factory-gold" href="#stock">
+      <span>{{ t('رصيد المنتجات الجاهزة') }}</span><strong>{{ amount(stockUnits()) }} <small>{{ t('قطعة') }}</small></strong>
+      <small>{{ t(stockUnits() === null ? 'يظهر حسب صلاحية الحساب' : 'الرصيد الفعلي في المخزون') }}</small>
+    </a>
+    <a class="factory-metric factory-violet" href="#orders">
+      <span>{{ t('الكمية المباعة') }}</span><strong>{{ amount(salesUnits()) }} <small>{{ t('قطعة') }}</small></strong>
+      <small>{{ t(salesUnits() === null ? 'يظهر حسب صلاحية الحساب' : 'حسب سندات البيع المسجّلة') }}</small>
+    </a>
+    <a class="factory-metric factory-green" href="#production">
+      <span>{{ t('جاهز للاستلام') }}</span><strong>{{ amount(ready()) }} <small>{{ t('قطعة') }}</small></strong>
+      <small>{{ t('قطع سليمة بانتظار المستودع') }}</small>
+    </a>
+  </div>
+
+  <div class="factory-dashboard-grid">
+    <section class="panel factory-panel factory-machine-panel">
+      <header><h2>{{ t('الآلات وأوامر التشغيل') }}</h2><a class="text-button" href="#production">{{ t('الإنتاج') }}</a></header>
+      <div class="factory-machines">
+        @for (machine of machineCards(); track machine.id) {
+          <a [href]="'#production/' + (machine.code || machine.id)" [class.has-open-order]="machine.open">
+            <bdi>{{ machine.code || machine.id }}</bdi><span>{{ t('أوامر مفتوحة') }}</span><strong>{{ amount(machine.open) }}</strong>
+          </a>
+        }
+      </div>
+      <p class="factory-panel-note">{{ t('العدد حسب أوامر التشغيل المسجّلة.') }}</p>
+    </section>
+
+    <section class="panel factory-panel factory-trend-panel">
+      <header><h2>{{ t('الإنتاج والمبيعات') }}</h2><small>{{ t('آخر ٧ أيام من السجل') }}</small></header>
+      @if (activity().length) {
+        <div class="factory-chart-key">
+          <span class="key-good">{{ t('السليم') }}</span>
+          @if (sales()) { <span class="key-sold">{{ t('المبيعات') }}</span> }
+        </div>
+        <div class="factory-chart" role="list" [attr.aria-label]="t('الإنتاج والمبيعات حسب اليوم')">
+          @for (item of activity(); track item.day) {
+            <div class="factory-chart-day" role="listitem">
+              <div class="factory-bars">
+                <span class="good-bar" [style.height.%]="100 * item.good / scale()" [attr.title]="t('السليم') + ' ' + amount(item.good)"></span>
+                @if (sales()) {
+                  <span class="sale-bar" [style.height.%]="100 * item.sold / scale()" [attr.title]="t('المبيعات') + ' ' + amount(item.sold)"></span>
+                }
+              </div>
+              <small>{{ date(item.day) }}</small><span class="factory-sr">{{ t('السليم') }} {{ amount(item.good) }}
+                @if (sales()) { · {{ t('المبيعات') }} {{ amount(item.sold) }} }</span>
+            </div>
+          }
+        </div>
+      } @else { <p class="empty">{{ t('ما في حركات مسجّلة للفترة.') }}</p> }
+    </section>
+
+    <section class="panel factory-panel factory-quality-panel">
+      <header><h2>{{ t('جودة الإنتاج') }}</h2></header>
+      <div class="factory-quality">
+        <div class="factory-ring" [style.--quality]="(quality() ?? 0) + '%'">
+          <span><strong>{{ percent(quality()) }}</strong><small>{{ t('نسبة السليم') }}</small></span>
+        </div>
+        <dl>
+          <div><dt>{{ t('السليم') }}</dt><dd>{{ amount(totals().good) }}</dd></div>
+          <div><dt>{{ t('التالف') }}</dt><dd>{{ amount(totals().scrap) }}</dd></div>
+        </dl>
+      </div>
+      @if (scrapReasons().length) {
+        <div class="factory-list factory-scrap-reasons">
+          <h3>{{ t('أسباب التلف المسجّلة') }}</h3>
+          @for (reason of scrapReasons(); track reason[0]) {
+            <div><span>{{ t(reason[0]) }}</span><strong>{{ amount(reason[1]) }}</strong></div>
+          }
+        </div>
+      }
+    </section>
+
+    <section class="panel factory-panel factory-shift-panel">
+      <header><h2>{{ t('أداء الشفتات') }}</h2><small>{{ t('حسب الأوامر المسجّلة') }}</small></header>
+      <div class="factory-list">
+        @for (shift of shiftRows(); track shift.id) {
+          <div><strong>{{ t(shift.label) }}</strong><span>{{ t('السليم') }} {{ amount(shift.good) }}</span><span>{{ t('التالف') }} {{ amount(shift.scrap) }}</span></div>
+        }
+      </div>
+    </section>
+
+    <section class="panel factory-panel factory-orders-panel">
+      <header><h2>{{ t('أحدث الطلبات') }}</h2><a class="text-button" href="#orders">{{ t('كل الطلبات') }}</a></header>
+      @if (orders(); as customerOrders) {
+        <div class="factory-list">
+          @for (order of customerOrders.slice(0, 4); track order.id) {
+            <div><bdi>SO-{{ order.id }}</bdi><span>{{ amount(order.quantity) }} {{ t('قطعة') }}</span>
+              <span class="badge" [class]="order.delivered ? 'reviewed' : 'neutral'">
+                {{ t(order.cancelled ? 'ملغى' : order.delivered ? 'تم التسليم' : order.produced + order.reserved >= order.quantity ? 'جاهز للتسليم' : 'بانتظار الإنتاج') }}
+              </span>
+            </div>
+          } @empty { <p class="empty">{{ t('لا توجد طلبات عملاء بعد.') }}</p> }
+        </div>
+      } @else { <p class="empty">{{ t('تظهر الطلبات حسب صلاحية الحساب.') }}</p> }
+    </section>
+  </div>
+} @else if (adding() && catalogSection() === 'finished' && canEditProduct()) {
+  <section class="panel product-create" aria-labelledby="product-create-title">
+    <div class="panel-heading">
+      <h2 id="product-create-title">{{ t('إضافة منتج جديد') }}</h2>
+      <button type="button" class="button outline" [disabled]="saving() || readingPhoto()" (click)="closeAdding()">{{ t('الرجوع إلى المنتجات') }}</button>
+    </div>
+    @for (version of [creationFormVersion()]; track version) {
+    @let source = copiedProduct();
+    @let defaults = source?.details;
+    <form class="factory-metadata-form" id="catalog-create-form" #newProduct (submit)="createItem($event, newProduct)">
+      @if (creationError()) { <p class="form-error" role="alert">{{ t(creationError()) }}</p> }
+      <div class="fields">
+        <label>{{ t('رقم المنتج') }}
+          <input name="code" type="text" dir="auto" maxlength="20" required [value]="startingProductCode()">
+          @if (startingProductCode()) { <small>{{ t('رقم مقترح. عدّليه إذا للصنف رقم معتمد.') }}</small> }
+        </label>
+        <label>{{ t('اسم المنتج') }}<input #createProductName name="name" maxlength="100" required [value]="source?.name ?? ''"></label>
+        <label>{{ t('باركود الصنف (اختياري)') }}<input name="barcode" type="text" dir="ltr" maxlength="64"></label>
+        <label>{{ t('مصدر المنتج') }}
+          <select name="origin" required>
+            <option value="" [selected]="!defaults?.origin">{{ t('اختاري مصدر المنتج') }}</option>
+            <option value="manufactured" [selected]="defaults?.origin === 'manufactured'">{{ t('صنع المصنع') }}</option>
+            <option value="imported" [selected]="defaults?.origin === 'imported'">{{ t('مستورد') }}</option>
+          </select>
+        </label>
+        <ng-container [ngTemplateOutlet]="photoStyleField"></ng-container>
+      </div>
+      <fieldset class="product-image-editor">
+        <legend>{{ t('سعر البيع وتكلفة الإنتاج') }}</legend>
+        <div class="fields">
+          <ng-container [ngTemplateOutlet]="pricingFields"
+                        [ngTemplateOutletContext]="{salePrice: defaults?.salePrice, storedCost: defaults?.productionCost, hasAssembly: !!assemblyEditor()?.rows?.length}"></ng-container>
+        </div>
+      </fieldset>
+      <div class="fields">
+        <ng-container [ngTemplateOutlet]="moldField" [ngTemplateOutletContext]="{value: defaults?.molds}"></ng-container>
+        <ng-container [ngTemplateOutlet]="weightField" [ngTemplateOutletContext]="{name: 'weightGrams', label: 'وزن القطعة الصافي (غم)', value: defaults?.weightGrams}"></ng-container>
+        <ng-container [ngTemplateOutlet]="capacityFields" [ngTemplateOutletContext]="{value: defaults?.capacityValue ?? defaults?.capacityMl}"></ng-container>
+        <ng-container [ngTemplateOutlet]="weightField" [ngTemplateOutletContext]="{name: 'contentWeightGrams', label: 'وزن المحتوى (غم) — اختياري', value: defaults?.contentWeightGrams}"></ng-container>
+        <ng-container [ngTemplateOutlet]="materialFields"></ng-container>
+        <ng-container [ngTemplateOutlet]="colourFields"></ng-container>
+        <ng-container [ngTemplateOutlet]="packagingFields"
+                      [ngTemplateOutletContext]="{packUnit: packingMethod(defaults?.packUnit), packCount: defaults?.packCount}"></ng-container>
+      </div>
+      <ng-container [ngTemplateOutlet]="machineFields" [ngTemplateOutletContext]="{assigned: defaults?.machines, includeArchived: false}"></ng-container>
+      @if (source && assemblyEditor(); as copiedAssembly) {
+        <fieldset class="assembly-editor">
+          <legend>{{ t('مكوّنات التجميع') }}</legend>
+          <ng-container [ngTemplateOutlet]="assemblyFields" [ngTemplateOutletContext]="{rows: copiedAssembly.rows}"></ng-container>
+        </fieldset>
+      }
+      <fieldset class="product-image-editor">
+        <legend>{{ t('صورة المنتج') }}</legend>
+        <div class="fields">
+          <label>{{ t('صورة المنتج') }}
+            <input type="file" accept="image/jpeg,image/png,image/webp" #newPhotoFile [disabled]="saving() || readingPhoto()"
+                   (change)="loadNewPhoto(newPhotoFile)">
+          </label>
+        </div>
+        <ng-container [ngTemplateOutlet]="photoTools" [ngTemplateOutletContext]="{fileInput: newPhotoFile}"></ng-container>
+      </fieldset>
+      <div class="dialog-actions">
+        <button type="button" class="button outline" [disabled]="saving() || readingPhoto()" (click)="closeAdding()">{{ t('إلغاء') }}</button>
+        <button type="submit" class="button primary" [disabled]="saving() || readingPhoto()">{{ t('حفظ المنتج') }}</button>
+        <button type="submit" value="add-another" class="button outline" [disabled]="saving() || readingPhoto()">
+          {{ t('حفظ وإضافة منتج جديد') }}
+        </button>
+      </div>
+    </form>
+    }
+  </section>
+} @else {
+  <div class="factory-product-tabs catalog-toolbar">
+    @if (catalogSection() === 'materials') {
+      <a class="button outline" href="#stock">{{ t('الرجوع إلى المستودعات') }}</a>
+    } @else {
+      <h2><button type="button" #galleryButton [attr.aria-pressed]="!product()" [disabled]="saving() || readingPhoto()"
+                (click)="changeProduct('')">{{ t('منتجات المصنع') }}</button></h2>
+    }
+    @if (canEditProduct() && !adding()) {
+      <button type="button" class="button primary catalog-add" [disabled]="saving() || readingPhoto()" (click)="startAdding()">
+        {{ t(catalogSection() === 'materials' ? 'إضافة مادة خام' : 'إضافة منتج جديد') }}
+      </button>
+    }
+  </div>
+  @if (adding() && catalogSection() === 'materials' && canEditProduct()) {
+    <form id="catalog-create-form" class="panel factory-metadata-form order-demand" #newItem (submit)="createItem($event, newItem)">
+      <h3>{{ t('إضافة مادة خام') }}</h3>
+      @if (creationError()) { <p class="form-error" role="alert">{{ t(creationError()) }}</p> }
+      <ng-container [ngTemplateOutlet]="rawMaterialFields"></ng-container>
+      <div class="dialog-actions">
+        <button type="button" class="button outline" [disabled]="saving()" (click)="closeAdding()">{{ t('إلغاء') }}</button>
+        <button type="submit" class="button primary" [disabled]="saving()">{{ t('إضافة الصنف') }}</button>
+      </div>
+    </form>
+  }
+  @if (catalogSection() === 'materials') {
+    <section class="panel order-demand">
+      <div class="panel-heading">
+        <div><h2>{{ t(showingRawArchive() ? 'أرشيف المواد الخام' : 'المواد الخام') }}</h2><p>{{ t('المصدر') }} · {{ t('مستورد') }}</p></div>
+        <button type="button" class="button outline" [attr.aria-pressed]="showingRawArchive()"
+                (click)="showingRawArchive.set(!showingRawArchive())">{{ t(showingRawArchive() ? 'المواد الخام النشطة' : 'أرشيف المواد الخام') }}</button>
+        <a class="button outline" href="#purchases">{{ t('المشتريات') }}</a>
+      </div>
+      <div class="area-rows">
+        @for (item of visibleRawMaterials(); track item.id) {
+          @let balance = stock()?.[item.id];
+          <article class="area-row">
+            <div><strong><bdi>{{ rawMaterialLabel(item.id) }}</bdi></strong><span class="badge neutral">{{ t('مستورد') }}</span>
+              <span>{{ rawUnit(item) }}</span></div>
+            @if (balance) {
+              <div><span>{{ t('الرصيد الفعلي') }}</span><strong>{{ amount(balance.onHand) }} {{ balance.unit === 'kg' ? t('كيلو') : rawUnit(item) }}</strong></div>
+            }
+            @if (canEditProduct()) {
+              @if (showingRawArchive()) {
+                <button type="button" class="button outline" [disabled]="saving()" (click)="changeRawArchive(item.id, false)">{{ t('استعادة المادة') }}</button>
+              } @else {
+                <button type="button" class="button outline" [disabled]="saving()" (click)="openRawArchive(item, rawArchiveDialog)">{{ t('نقل للأرشيف') }}</button>
+              }
+            }
+          </article>
+        } @empty {
+          <p class="empty">{{ t(showingRawArchive() ? 'ما في مواد خام بالأرشيف.' : 'ما في مواد خام مسجّلة.') }}</p>
+        }
+      </div>
+    </section>
+    <dialog #rawArchiveDialog aria-labelledby="raw-archive-title" (close)="rawArchiveCandidate.set(null)" (cancel)="saving() && $event.preventDefault()">
+      @if (rawArchiveCandidate(); as item) {
+        <h2 id="raw-archive-title">{{ t('نقل المادة الخام للأرشيف') }} · <bdi>{{ item.name }}</bdi></h2>
+        <p>{{ t('بتختفي المادة من الاختيارات الجديدة وبتقدري تستعيديها من الأرشيف.') }}</p>
+        <div class="dialog-actions">
+          <button type="button" class="button outline" autofocus [disabled]="saving()" (click)="rawArchiveDialog.close()">{{ t('إلغاء') }}</button>
+          <button type="button" class="button primary" [disabled]="saving()" (click)="changeRawArchive(item.id, true, rawArchiveDialog)">{{ t('تأكيد الأرشفة') }}</button>
+        </div>
+      }
+    </dialog>
+  } @else {
+  @if (!product()) {
+  <div class="panel panel-heading factory-origin-filter">
+    <label>{{ t('البحث بالاسم أو الرمز') }}
+      <input type="search" id="factory-product-search" #queryInput [value]="productSearch()"
+             [disabled]="saving() || readingPhoto()" (input)="searchProducts(queryInput.value)">
+    </label>
+    <label>{{ t(catalogSection() === 'assembly' ? 'فلترة حسب مصدر المكوّن' : 'فلترة حسب مصدر المنتج') }}
+      <select id="factory-origin-filter" #originSelect [value]="originFilter()" [disabled]="saving() || readingPhoto()"
+              (change)="changeOriginFilter(originSelect.value)">
+        <option value="all">{{ t('كل المصادر') }}</option>
+        <option value="manufactured">{{ t('صنع المصنع') }}</option>
+        <option value="imported">{{ t('مستورد') }}</option>
+        @if (catalogSection() === 'finished') {
+          <option value="unspecified">{{ t('غير محدّد') }}</option>
+        }
+      </select>
+    </label>
+  </div>
+  }
+  @if (catalogSection() === 'assembly') {
+    <section class="panel order-demand">
+      <div class="panel-heading">
+        <h2>{{ t('مكوّنات التجميع') }}</h2>
+        <span>{{ amount(filteredCatalog().length) }} {{ t('صنف') }}</span>
+      </div>
+      <div class="area-rows" id="assembly-catalog-list">
+        @for (item of filteredCatalog(); track item.id) {
+          @let balance = stock()?.[item.id];
+          @let origin = metadata()[item.id]?.origin;
+          <article class="area-row">
+            <div>
+              <bdi dir="ltr">{{ item.id }}</bdi>
+              <strong><bdi>{{ t(item.name) }}</bdi></strong>
+              <span class="badge neutral">{{ t(origin ? originLabels[origin] : 'غير محدّد') }}</span>
+              <span>{{ rawUnit(item) }}</span>
+            </div>
+            @if (balance) {
+              <div><span>{{ t('الرصيد الفعلي') }}</span><strong>{{ amount(balance.onHand) }} {{ rawUnit(item) }}</strong></div>
+            }
+          </article>
+        } @empty {
+          <p class="empty">{{ t('ما في مكوّنات تجميع مطابقة.') }}</p>
+        }
+      </div>
+    </section>
+  } @else if (product(); as item) {
+  <section class="panel factory-product">
+    @let details = productMetadata();
+    @let storedCost = details?.productionCost ?? null;
+    @let storedCurrency = details?.costCurrency ?? null;
+    @let salePrice = details?.salePrice ?? null;
+    @let priceCode = details?.saleCurrency ?? null;
+    @let origin = details?.origin ?? '';
+    <div class="panel-heading">
+      <div><h2 #detailHeading tabindex="-1">{{ t('بطاقة المنتج الإلكترونية') }}</h2><p>{{ t('المواصفات والرصيد والحركات المسجّلة للصنف.') }}</p></div>
+      <div class="factory-product-actions">
+        @if (canEditProduct() && !editing() && !assemblyEditor()) {
+          <button class="button primary" type="button" (click)="beginEditing()">{{ t('تعديل بيانات الصنف') }}</button>
+          <button class="button outline" type="button" data-copy-product [disabled]="saving() || readingPhoto()" (click)="copyProduct()">
+            {{ t('نسخ المنتج') }}
+          </button>
+          <button class="button outline product-archive-button" type="button" [disabled]="saving() || readingPhoto()"
+                  (click)="openArchiveDialog(archiveDialog)">{{ t('حذف المنتج') }}</button>
+        }
+        <button class="button outline" type="button" (click)="printProduct()">{{ t('طباعة البطاقة') }}</button>
+      </div>
+    </div>
+    <dialog #archiveDialog aria-labelledby="product-archive-title" (cancel)="saving() && $event.preventDefault()">
+      <div class="dialog-heading"><h2 id="product-archive-title">{{ t('حذف المنتج من القائمة') }}</h2></div>
+      <p><strong><bdi>{{ item.name }}</bdi></strong> · <bdi>{{ details?.code || item.id }}</bdi></p>
+      <p>{{ t('رح تختفي البطاقة من المنتجات النشطة. بتقدري ترجعي المنتج بإضافة نفس الرقم.') }}</p>
+      <div class="dialog-actions">
+        <button type="button" class="button outline" autofocus [disabled]="saving()" (click)="archiveDialog.close()">{{ t('إلغاء') }}</button>
+        <button type="button" class="button primary product-archive-button" [disabled]="saving()"
+                (click)="confirmArchive(archiveDialog)">{{ t('تأكيد الحذف') }}</button>
+      </div>
+    </dialog>
+    @if (editing() && canEditProduct()) {
+      <form class="factory-metadata-form" id="product-metadata-form" #productForm (submit)="saveProduct($event, productForm)">
+        <h3>{{ t('تعديل بيانات الصنف') }}</h3>
+        @if (editError()) { <p class="form-error" role="alert">{{ t(editError()) }}</p> }
+        <div class="fields">
+          <label>{{ t('اسم المنتج') }}<input name="name" maxlength="100" [value]="item.name" required></label>
+          <label>{{ t('رمز المنتج') }}<input name="code" dir="ltr" maxlength="40" [value]="details?.code ?? ''" [placeholder]="item.id"></label>
+          <label>{{ t('مصدر المنتج') }}
+            <select name="origin">
+              <option value="" [selected]="!details?.origin">{{ t('غير محدّد') }}</option>
+              <option value="manufactured" [selected]="details?.origin === 'manufactured'">{{ t('صنع المصنع') }}</option>
+              <option value="imported" [selected]="details?.origin === 'imported'">{{ t('مستورد') }}</option>
+            </select>
+          </label>
+          <ng-container [ngTemplateOutlet]="capacityFields"
+                        [ngTemplateOutletContext]="{value: details?.capacityValue ?? details?.capacityMl}"></ng-container>
+          <ng-container [ngTemplateOutlet]="weightField" [ngTemplateOutletContext]="{name: 'weightGrams', label: 'وزن القطعة الصافي (غم)', value: details?.weightGrams}"></ng-container>
+          <ng-container [ngTemplateOutlet]="weightField" [ngTemplateOutletContext]="{name: 'contentWeightGrams', label: 'وزن المحتوى (غم) — اختياري', value: details?.contentWeightGrams}"></ng-container>
+          <ng-container [ngTemplateOutlet]="materialFields"></ng-container>
+          <label>{{ t('باركود الصنف (اختياري)') }}<input name="barcode" dir="ltr" maxlength="64" [value]="details?.barcode ?? ''"></label>
+          <ng-container [ngTemplateOutlet]="colourFields"></ng-container>
+          <ng-container [ngTemplateOutlet]="packagingFields" [ngTemplateOutletContext]="{packUnit: packingMethod(details?.packUnit), packCount: details?.packCount}"></ng-container>
+          <ng-container [ngTemplateOutlet]="moldField" [ngTemplateOutletContext]="{value: details?.molds}"></ng-container>
+          <label>{{ t('صورة المنتج') }}
+            <input type="file" accept="image/jpeg,image/png,image/webp" #editPhotoFile
+                   [disabled]="saving() || readingPhoto()" (change)="loadNewPhoto(editPhotoFile)">
+            <small>{{ t('JPG أو PNG أو WebP حتى ١ ميغابايت.') }}</small>
+          </label>
+          <ng-container [ngTemplateOutlet]="photoStyleField"></ng-container>
+          @if (details?.hasPhoto) {
+            <label class="product-checkbox"><input type="checkbox" name="removePhoto">{{ t('حذف الصورة المحفوظة') }}</label>
+          }
+          <ng-container [ngTemplateOutlet]="pricingFields"
+                        [ngTemplateOutletContext]="{salePrice, storedCost, hasAssembly: !!details?.assemblyComponents?.length}"></ng-container>
+        </div>
+        <ng-container [ngTemplateOutlet]="machineFields" [ngTemplateOutletContext]="{assigned: details?.machines, includeArchived: true}"></ng-container>
+        @if (newPhoto() || photoFeedback()) {
+          <ng-container [ngTemplateOutlet]="photoTools" [ngTemplateOutletContext]="{fileInput: editPhotoFile}"></ng-container>
+        }
+        <div class="dialog-actions">
+          <button class="button outline" type="button" [disabled]="saving() || readingPhoto()" (click)="stopEditing()">{{ t('إغلاق التعديل') }}</button>
+          <button class="button primary" type="submit" [disabled]="saving() || readingPhoto()">{{ t('حفظ بيانات الصنف') }}</button>
+        </div>
+      </form>
+    }
+    <div class="factory-product-main">
+      <figure class="factory-product-photo" [attr.data-photo-style]="details?.photoStyle ?? 'catalog'">
+        @if (productPhoto(); as photo) {
+          <img class="product-hero-image" [src]="photo" [alt]="item.name" width="1536" height="1024">
+          <figcaption>{{ t('صورة المنتج') }}</figcaption>
+        } @else if (item.id === 'PL-002') {
+          <img src="assets/rectangular-container.png" [alt]="t('صورة توضيحية لعبوة بلاستيكية مستطيلة')" width="1536" height="1024">
+          <figcaption>{{ t('صورة توضيحية') }}</figcaption>
+        } @else {
+          <div><img class="factory-product-mark" src="assets/hm-logo.png" alt="" width="96" height="96">
+            <figcaption>{{ t('صورة الصنف غير مسجّلة.') }}</figcaption>
+          </div>
+        }
+        @if (productPhoto() && details?.photoStyle && details?.photoStyle !== 'catalog') {
+          <img class="product-brand-signature" src="assets/hm-logo.png" alt="H&M">
+        }
+      </figure>
+      <div class="factory-product-core">
+        <h3>{{ t(item.name) }}</h3>
+        <p class="factory-sku">{{ t('رمز المنتج') }} <bdi>{{ details?.code || item.id }}</bdi></p>
+        <dl>
+          <div><dt>{{ t('مصدر المنتج') }}</dt><dd data-product-origin>{{ origin ? t(originLabels[origin]) : t('غير محدّد') }}</dd></div>
+          <div><dt>{{ t('نوع الصنف') }}</dt><dd>{{ t('منتج جاهز') }}</dd></div>
+          <div><dt>{{ t('وحدة المخزون') }}</dt><dd>{{ rawUnit(item) }}</dd></div>
+          <div><dt>{{ t('المواد الخام') }}</dt><dd>
+            @if (details?.rawMaterialIds?.length || details?.materialSpec) {
+              @for (id of details?.rawMaterialIds ?? []; track id) { <div><bdi>{{ rawMaterialLabel(id) }}</bdi></div> }
+              @for (legacy of selectedMaterials(details?.materialSpec); track legacy) {
+                <div><bdi>{{ legacy }}</bdi> <small>{{ t('قيمة قديمة') }}</small></div>
+              }
+            }
+            @else {
+              @for (material of productInputs(); track material) { <span>{{ t(material) }}</span> }
+              @empty { {{ t('غير مسجّلة') }} }
+            }
+          </dd></div>
+        </dl>
+      </div>
+    </div>
+    @let balance = productStock();
+    @let lastSale = productSales()?.[0];
+    <div class="factory-metrics factory-product-metrics">
+      <div class="factory-metric factory-blue"><span>{{ t('الرصيد الفعلي') }}</span><strong>{{ amount(balance?.onHand ?? null) }} <small>{{ rawUnit(item) }}</small></strong></div>
+      <div class="factory-metric factory-violet"><span>{{ t('الكمية المحجوزة') }}</span><strong>{{ amount(balance?.reserved ?? null) }} <small>{{ rawUnit(item) }}</small></strong></div>
+      <div class="factory-metric factory-green"><span>{{ t('المتاح للبيع') }}</span><strong>{{ amount(balance?.available ?? null) }} <small>{{ rawUnit(item) }}</small></strong></div>
+      <div class="factory-metric factory-gold"><span>{{ t('سعر البيع المحدّد للقطعة') }}</span><strong>{{ salePrice !== null && priceCode ? money(salePrice, priceCode) : '—' }}</strong></div>
+    </div>
+
+    <nav class="factory-product-tabs" [attr.aria-label]="t('أقسام بطاقة المنتج')">
+      @for (entry of tabs; track entry.id) {
+        <button type="button" [attr.aria-pressed]="tab() === entry.id" (click)="tab.set(entry.id)">{{ t(entry.label) }}</button>
+      }
+    </nav>
+    <div class="factory-product-tab">
+      @switch (tab()) {
+        @case ('specs') {
+          <h3>{{ t('مواصفات الصنف') }}</h3>
+          <dl class="material-totals">
+            <div><dt>{{ t('الاسم المسجّل') }}</dt><dd>{{ t(item.name) }}</dd></div>
+            <div><dt>{{ t('السعة') }}</dt><dd data-product-capacity>{{ capacityDisplay(details, item.name) }}</dd></div>
+            <div><dt>{{ t('وزن القطعة الصافي (غم)') }}</dt><dd data-product-net-weight>{{ netWeightDisplay(details?.weightGrams) }}</dd></div>
+            <div><dt>{{ t('وزن المحتوى (غم)') }}</dt><dd data-product-content-weight>{{ netWeightDisplay(details?.contentWeightGrams) }}</dd></div>
+            <div><dt>{{ t('اللون') }}</dt><dd data-product-colour>{{ t(details?.colour || 'غير مسجّل') }}@if (details?.colourName; as name) { (<bdi>{{ displayColourName(name) }}</bdi>) }</dd></div>
+            <div><dt>{{ t('طريقة التعبئة') }}</dt><dd data-product-pack>{{ t(packingMethod(details?.packUnit) || 'غير مسجّلة') }}</dd></div>
+            <div><dt>{{ t('عدد القطع في العبوة') }}</dt><dd>{{ amount(details?.packCount ?? null) }}</dd></div>
+            <div><dt>{{ t('الماكينات المناسبة') }}</dt><dd>
+              @for (machineId of details?.machines ?? []; track machineId) {
+                <bdi>{{ machineLabel(machineId) }}{{ $last ? '' : '، ' }}</bdi>
+              } @empty { — }
+            </dd></div>
+            <div><dt>{{ t('القالب المناسب') }}</dt><dd data-product-mold><bdi>{{ savedMoldLabel(details?.molds) }}</bdi></dd></div>
+            <div><dt>{{ t('باركود الصنف') }}</dt><dd data-product-barcode><bdi>{{ details?.barcode || t('غير مسجّل') }}</bdi></dd></div>
+            @if (canReadProductionCost()) {
+              @if (productImportCost(); as imported) {
+                <div><dt>{{ t('تكلفة القطعة من آخر استلام مستورد') }}</dt><dd>
+                  {{ money(imported.perPiece, imported.currency, true) }} · <bdi>PO-{{ imported.purchaseId }}</bdi>
+                </dd></div>
+              }
+              <div><dt>{{ t('تكلفة الإنتاج للقطعة') }}</dt><dd data-product-cost>
+                {{ storedCost !== null && storedCurrency ? money(storedCost, storedCurrency) : t('غير مسجّلة') }}
+              </dd></div>
+              <div><dt>{{ t('تكلفة المواد الفعلية للقطعة') }}</dt><dd>
+                @if (productMaterialCost(); as cost) {
+                  {{ money(cost.perPiece, cost.currency) }} · <bdi>MO-{{ cost.orderId }}</bdi>
+                  <small>{{ t('من كميات الاستهلاك وأسعار الشراء المسجّلة.') }}</small>
+                } @else { {{ t('بانتظار بيانات شراء واستهلاك كافية') }} }
+              </dd></div>
+            }
+          </dl>
+          @if (canReadProductionCost()) {
+            @if (productAssemblyCost(); as cost) {
+              <section class="production-step assembly-cost" aria-labelledby="assembly-cost-title">
+                <div class="assembly-heading">
+                  <div>
+                    <h3 id="assembly-cost-title">{{ t('تكلفة المنتج مع المكوّنات') }}</h3>
+                    <p>{{ t('تكلفة التصنيع المسجّلة للقطعة قبل التجميع، وأسعار المكوّنات من آخر استلام شراء شامل الشحن.') }}</p>
+                  </div>
+                </div>
+                <dl class="material-totals">
+                  <div><dt>{{ t('تكلفة التصنيع قبل التجميع') }}</dt><dd>
+                    {{ cost.base !== null && cost.baseCurrency ? money(cost.base, cost.baseCurrency, true) : t('غير مسجّلة') }}
+                  </dd></div>
+                  @for (component of cost.components; track component.componentId) {
+                    <div [attr.data-component-cost]="component.componentId">
+                      <dt><bdi>{{ t(assemblyParts().get(component.componentId)?.name ?? component.componentId) }}</bdi>
+                        · {{ assemblyQuantity(component.quantityMicros) }}</dt>
+                      <dd>
+                        @if (component.perProduct !== null && component.currency) {
+                          {{ money(component.perProduct, component.currency, true) }} · <bdi>PO-{{ component.purchaseId }}</bdi>
+                        } @else { {{ t('بانتظار استلام شراء لهذا المكوّن') }} }
+                      </dd>
+                    </div>
+                  }
+                </dl>
+                @if (cost.missing) { <p>{{ t('التكلفة الكاملة بانتظار أسعار مسجّلة لكل البنود.') }}</p> }
+                @if (cost.mixed) { <p>{{ t('يلزم توحيد عملة التكلفة وأسعار المكوّنات لحساب الإجمالي.') }}</p> }
+                @if (cost.perPiece !== null && cost.baseCurrency; as currency) {
+                  <dl class="material-totals" aria-live="polite">
+                    <div><dt>{{ t('تكلفة القطعة الواحدة مع المكوّنات') }}</dt>
+                      <dd data-assembly-unit-cost>{{ money(cost.perPiece!, currency, true) }}</dd></div>
+                    <div><dt>{{ t('إجمالي التكلفة التقديرية للكمية') }}</dt><dd data-assembly-batch-cost>
+                      {{ assemblyBatchCost() === null ? '—' : money(assemblyBatchCost()!, currency) }}
+                    </dd></div>
+                    @if (assemblyProfit(); as profit) {
+                      <div><dt>{{ t('إجمالي سعر البيع للكمية') }}</dt><dd data-assembly-sale-total>
+                        {{ profit.revenue === null ? '—' : money(profit.revenue, currency) }}
+                      </dd></div>
+                      <div><dt>{{ t('الربح الإجمالي التقديري للقطعة') }}</dt>
+                        <dd data-assembly-unit-profit>{{ money(profit.unit, currency, true) }}</dd></div>
+                      <div><dt>{{ t('الربح الإجمالي التقديري للكمية') }}</dt><dd data-assembly-batch-profit>
+                        {{ profit.batch === null ? '—' : money(profit.batch, currency) }}
+                      </dd></div>
+                    }
+                  </dl>
+                  @if (salePrice === null || !priceCode) {
+                    <p>{{ t('أضيفي سعر بيع للقطعة ليظهر الربح.') }}</p>
+                  } @else if (priceCode !== currency) {
+                    <p>{{ t('يلزم توحيد عملة سعر البيع والتكلفة لحساب الربح.') }}</p>
+                  }
+                  <label>{{ t('الكمية لحساب التكلفة') }}
+                    <input type="number" min="1" max="1000000" step="1" #costQuantity [value]="assemblyCostQuantity()"
+                           (input)="changeAssemblyCostQuantity(costQuantity.value)">
+                  </label>
+                }
+              </section>
+            }
+          }
+        }
+        @case ('assembly') {
+          <div class="assembly-heading">
+            <div>
+              <h3>{{ t('مكوّنات التجميع') }}</h3>
+              <p>{{ t('الكميات المطلوبة لكل وحدة من المنتج الجاهز.') }}</p>
+            </div>
+            @if (canEditProduct() && !assemblyEditor()) {
+              <button type="button" class="button outline" [disabled]="saving() || readingPhoto()"
+                      (click)="beginAssemblyEdit()">{{ t('تعديل مكوّنات التجميع') }}</button>
+            }
+          </div>
+          @if (canEditProduct() && assemblyEditor(); as draft) {
+            <form class="assembly-editor" (submit)="submitAssembly($event)">
+              <ng-container [ngTemplateOutlet]="assemblyFields" [ngTemplateOutletContext]="{rows: draft.rows}"></ng-container>
+              <div class="dialog-actions">
+                <button type="button" class="button outline" [disabled]="saving()" (click)="assemblyEditor.set(null)">{{ t('إلغاء') }}</button>
+                <button type="submit" class="button primary" [disabled]="saving()">{{ t('حفظ مكوّنات التجميع') }}</button>
+              </div>
+            </form>
+          } @else {
+            <div class="factory-list" aria-label="{{ t('المكوّنات المرتبطة') }}">
+              @for (row of details?.assemblyComponents ?? []; track row.componentId) {
+                @if (assemblyParts().get(row.componentId); as part) {
+                  <div>
+                    <bdi dir="ltr">{{ part.id }}</bdi><strong><bdi>{{ t(part.name) }}</bdi></strong>
+                    <span>{{ assemblyQuantity(row.quantityMicros) }} {{ rawUnit(part) }}</span>
+                  </div>
+                }
+              } @empty {
+                <p>{{ t('ما في مكوّنات مرتبطة بهذا الصنف.') }}</p>
+              }
+            </div>
+          }
+        }
+        @case ('production') {
+          <h3>{{ t('أوامر تشغيل الصنف') }}</h3>
+          <div class="factory-list">
+            @for (order of productOrders(); track order.id) {
+              <div><bdi>MO-{{ order.id }}</bdi><bdi>{{ machineLabel(order.machine) }}</bdi><span>{{ t('السليم') }} {{ amount(order.good) }}</span><span>{{ t('التالف') }} {{ amount(order.scrap) }}</span></div>
+            } @empty { <p>{{ t('ما في أوامر تشغيل لهذا الصنف.') }}</p> }
+          </div>
+        }
+        @case ('stock') {
+          <h3>{{ t('استلامات الإنتاج') }}</h3>
+          @if (balance) {
+            <div class="factory-list">
+              @for (receipt of productReceipts(); track receipt.id) {
+                <div><bdi>PR-{{ receipt.id }}</bdi><bdi>MO-{{ receipt.orderId }}</bdi><span>{{ amount(receipt.quantity) }} {{ rawUnit(item) }}</span></div>
+              } @empty { <p>{{ t('ما في استلامات إنتاج لهذا الصنف.') }}</p> }
+            </div>
+            <h3>{{ t('استلامات المشتريات') }}</h3>
+            <div class="factory-list">
+              @for (receipt of productPurchases(); track receipt.id) {
+                <div><bdi>PO-{{ receipt.purchaseId }}</bdi><span>{{ amount(receipt.quantity) }} {{ rawUnit(item) }}</span><span>{{ date(receipt.receivedAt) }}</span></div>
+              } @empty { <p>{{ t('ما في استلامات مشتريات لهذا الصنف.') }}</p> }
+            </div>
+          } @else { <p>{{ t('تظهر الأرصدة حسب صلاحية الحساب.') }}</p> }
+          <a class="text-button" href="#stock">{{ t('صفحة المخزون') }}</a>
+        }
+        @case ('sales') {
+          <h3>{{ t('سندات البيع للصنف') }}</h3>
+          @if (lastSale) { <p>{{ t('آخر سعر بيع للوحدة') }} · {{ money(lastSale.total / lastSale.quantity, lastSale.currency) }}</p> }
+          @if (productSales(); as sales) {
+            <div class="factory-list">
+              @for (sale of sales; track sale.id) {
+                <div><bdi>NS-{{ sale.id }}</bdi><span>{{ amount(sale.quantity) }} {{ rawUnit(item) }}</span><span>{{ money(sale.total, sale.currency) }}</span></div>
+              } @empty { <p>{{ t('ما في مبيعات مسجّلة لهذا الصنف.') }}</p> }
+            </div>
+          } @else { <p>{{ t('تظهر المبيعات حسب صلاحية الحساب.') }}</p> }
+        }
+        @case ('quality') {
+          <h3>{{ t('جودة إنتاج الصنف') }}</h3>
+          <dl class="material-totals">
+            <div><dt>{{ t('نسبة السليم') }}</dt><dd>{{ percent(yield(productTotals())) }}</dd></div>
+            <div><dt>{{ t('السليم') }}</dt><dd>{{ amount(productTotals().good) }}</dd></div>
+            <div><dt>{{ t('التالف') }}</dt><dd>{{ amount(productTotals().scrap) }}</dd></div>
+          </dl>
+        }
+      }
+    </div>
+  </section>
+  } @else {
+    <div class="product-gallery" [attr.aria-label]="t('منتجات المصنع')">
+      @for (item of pageProducts(); track item.id) {
+        @let details = metadata()[item.id];
+        <button type="button" class="panel product-gallery-card" (click)="changeProduct(item.id)">
+          <figure class="product-image-preview" [attr.data-photo-style]="details?.photoStyle ?? 'catalog'">
+            @if (photoFor(item.id); as photo) {
+              <img class="product-hero-image" [src]="photo" loading="lazy" alt="">
+              @if (details?.photoStyle && details?.photoStyle !== 'catalog') {
+                <img class="product-brand-signature" src="assets/hm-logo.png" alt="">
+              }
+            } @else if (item.id === 'PL-002') {
+              <img class="product-hero-image" src="assets/rectangular-container.png" loading="lazy" alt="">
+            } @else {
+              <span>{{ t('صورة الصنف غير مسجّلة.') }}</span>
+            }
+          </figure>
+          <div class="product-gallery-label"><strong><bdi>{{ t(item.name) }}</bdi></strong><bdi>{{ details?.code || item.id }}</bdi></div>
+        </button>
+      } @empty {
+        <p class="panel empty" role="status">{{ t('ما في منتجات مطابقة.') }}</p>
+      }
+    </div>
+    @if (productPageCount() > 1) {
+      <nav class="dialog-actions product-pagination" [attr.aria-label]="t('صفحات المنتجات')">
+        <button type="button" class="button outline" [disabled]="productPage() === 1"
+                (click)="changeProductPage(-1)">{{ t('الصفحة السابقة') }}</button>
+        <span role="status">{{ t('صفحة') }} {{ amount(productPage()) }} / {{ amount(productPageCount()) }}</span>
+        <button type="button" class="button outline" [disabled]="productPage() === productPageCount()"
+                (click)="changeProductPage(1)">{{ t('الصفحة التالية') }}</button>
+      </nav>
+    }
+  }
+  }
+}
+
+<ng-template #machineFields let-assigned="assigned" let-includeArchived="includeArchived">
+  <fieldset class="product-machines">
+    <legend>{{ t('الماكينات المناسبة') }}</legend>
+    @for (machine of machines(); track machine.id) {
+      @let checked = assigned?.includes(machine.id) ?? false;
+      @if (!machine.archived || (includeArchived && checked)) {
+        <label class="product-checkbox">
+          <input name="machines" type="checkbox" [value]="machine.id" [checked]="checked">
+          <bdi>{{ machine.code || machine.id }}</bdi>
+          @if (machine.archived) { <small>{{ t('موقوفة') }}</small> }
+        </label>
+      }
+    }
+  </fieldset>
+</ng-template>
+
+<ng-template #assemblyFields let-rows="rows">
+  <div class="assembly-controls">
+    <label>{{ t('البحث عن مكوّن بالاسم أو الرمز') }}
+      <input type="search" #componentQuery [value]="componentSearch()" [disabled]="saving()"
+             (input)="searchComponents(componentQuery.value)" (keydown.enter)="$event.preventDefault()">
+    </label>
+    <label>{{ t('المكوّن') }}
+      <select #assemblyPicker [disabled]="saving()" (change)="selectedComponent.set(assemblyPicker.value)">
+        <option value="" [selected]="!selectedComponent()">{{ t('اختاري مكوّنًا') }}</option>
+        @for (part of componentChoices(); track part.id) {
+          <option [value]="part.id" [selected]="selectedComponent() === part.id">
+            {{ t(part.name) }} · {{ part.id }} · {{ rawUnit(part) }}
+          </option>
+        }
+      </select>
+    </label>
+    <button type="button" class="button outline" [disabled]="saving() || !selectedComponent()"
+            (click)="addComponent()">{{ t('إضافة المكوّن') }}</button>
+  </div>
+  <div class="factory-list">
+    @for (row of rows; track row.componentId) {
+      @if (assemblyParts().get(row.componentId); as part) {
+        <div class="assembly-line">
+          <strong><bdi>{{ t(part.name) }}</bdi> <bdi dir="ltr">{{ part.id }}</bdi></strong>
+          <label>{{ t('الكمية المطلوبة') }} · {{ rawUnit(part) }}
+            <input type="number" min="0.000001" max="1000000" step="0.000001" required #componentQuantity
+                   [value]="row.quantity" [disabled]="saving()"
+                   (input)="updateComponentQuantity(part.id, componentQuantity.value)">
+          </label>
+          <button type="button" class="button outline" [disabled]="saving()"
+                  [attr.aria-label]="t('إزالة المكوّن') + ' ' + part.id"
+                  (click)="removeComponent(part.id)">{{ t('إزالة المكوّن') }}</button>
+        </div>
+      }
+    }
+  </div>
+  @if (assemblyError()) { <p class="form-error" role="alert">{{ t(assemblyError()) }}</p> }
+</ng-template>
+
+<ng-template #photoStyleField>
+  <label>{{ t('واجهة عرض المنتج') }}
+    <select name="photoStyle" #styleInput (change)="changePhotoStyle(styleInput.value)">
+      @for (option of photoStyles; track option.id) {
+        <option [value]="option.id" [selected]="option.id === photoStyle()">{{ t(option.label) }}</option>
+      }
+    </select>
+  </label>
+</ng-template>
+
+<ng-template #pricingFields let-salePrice="salePrice" let-storedCost="storedCost" let-hasAssembly="hasAssembly">
+  <label>{{ t('سعر البيع المحدّد للقطعة') }}
+    <input name="salePrice" type="number" min="0" max="1000000" [step]="saleCurrency() === 'JOD' ? 0.001 : 0.01"
+           [value]="salePrice == null ? '' : salePrice / 1000">
+  </label>
+  <label>{{ t('عملة سعر البيع') }}
+    <select name="saleCurrency" #priceCurrency (change)="changeCurrency(priceCurrency.value, true)">
+      @for (code of currencies(); track code) { <option [value]="code" [selected]="code === saleCurrency()">{{ currencyLabel(code) }}</option> }
+    </select>
+  </label>
+  <label>{{ t(hasAssembly ? 'تكلفة التصنيع قبل التجميع' : 'تكلفة الإنتاج للقطعة') }}
+    <input name="productionCost" type="number" min="0" max="1000000" [step]="costCurrency() === 'JOD' ? 0.001 : 0.01"
+           [value]="storedCost == null ? '' : storedCost / 1000">
+  </label>
+  <label>{{ t('عملة تكلفة الإنتاج') }}
+    <select name="currency" #currency (change)="changeCurrency(currency.value)">
+      @for (code of currencies(); track code) { <option [value]="code" [selected]="code === costCurrency()">{{ currencyLabel(code) }}</option> }
+    </select>
+  </label>
+</ng-template>
+
+<ng-template #moldField let-value="value">
+  <label>{{ t('القالب المناسب') }}
+    <select name="molds" dir="auto">
+      <option value="" [selected]="!value">{{ t('اختاري القالب') }}</option>
+      @for (mold of orderedMolds(); track mold.id) {
+        @if (!mold.archived || mold.name === value) {
+          <option [value]="mold.name" [selected]="mold.name === value">{{ number().format(mold.id) }} · {{ mold.name }}</option>
+        }
+      }
+      @if (value && !isKnownMoldName(value)) { <option [value]="value" selected>{{ value }}</option> }
+    </select>
+    @if (!hasActiveMolds()) { <small>{{ t('أضيفي القوالب من دليل الآلات والقوالب.') }}</small> }
+  </label>
+</ng-template>
+
+<ng-template #colourFields>
+  <label>{{ t('اللون') }}
+    <select name="colour" #colourSelect [value]="colourType()" (change)="colourType.set(colourSelect.value)">
+      <option value="">{{ t('اختاري اللون') }}</option>
+      <option value="ملون">{{ t('ملون') }}</option>
+      <option value="شفاف">{{ t('شفاف') }}</option>
+    </select>
+  </label>
+  @if (colourType() === 'ملون') {
+    <label>{{ t('اسم اللون (اختياري)') }}
+      <input name="colourName" #colourInput [value]="colourName()" (input)="colourName.set(colourInput.value)"
+             list="product-colour-options" maxlength="80" dir="auto" [placeholder]="t('اكتبي لون أو اختاري من القائمة')">
+      <datalist id="product-colour-options">
+        @for (option of colourOptions; track option) {
+          <option [value]="t(option)"></option>
+        }
+      </datalist>
+    </label>
+  }
+</ng-template>
+
+<ng-template #photoTools let-fileInput="fileInput">
+  @if (photoFeedback()) { <p class="form-error" role="status">{{ t(photoFeedback()) }}</p> }
+  <figure class="product-image-preview" [attr.data-photo-style]="photoStyle()"
+          [class.transparent-photo-preview]="backgroundRemoved() && photoStyle() === 'catalog'">
+    @if (newPhotoPreview(); as preview) {
+      <img class="product-hero-image" [src]="preview" [alt]="t('معاينة صورة المنتج')">
+    } @else {
+      <span>{{ t('معاينة صورة المنتج') }}</span>
+    }
+    @if (newPhoto() && photoStyle() !== 'catalog') { <img class="product-brand-signature" src="assets/hm-logo.png" alt="H&M"> }
+  </figure>
+  @if (newPhoto()) {
+    <div class="dialog-actions">
+      <button type="button" class="button outline" [disabled]="saving() || readingPhoto()" (click)="togglePhotoBackground()">
+        {{ t(backgroundRemoved() ? 'استعادة الخلفية الأصلية' : 'إزالة خلفية الصورة') }}
+      </button>
+      <button type="button" class="button outline" [disabled]="saving() || readingPhoto()" (click)="togglePhotoEnhancement()">
+        {{ t(photoEnhanced() ? 'إلغاء تحسين الوضوح' : 'تحسين الوضوح') }}
+      </button>
+      <button type="button" class="button outline" data-remove-selected-photo [disabled]="saving() || readingPhoto()"
+              (click)="removeSelectedPhoto(fileInput)">{{ t('إزالة الصورة المختارة') }}</button>
+    </div>
+    @if (isolatingPhoto()) { <p role="status">{{ t('جاري عزل المنتج…') }}</p> }
+  }
+</ng-template>
