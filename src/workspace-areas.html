@@ -1,0 +1,699 @@
+@let state = data();
+@let n = number();
+@switch (section()) {
+  @case ('purchases') {
+    @if (state.purchasing; as purchasing) {
+      @if (can('purchase-create') && (purchasing.suppliers.length || can('supplier-create'))) {
+        <section class="panel">
+          <div class="panel-heading"><h2>{{ t('إنشاء أمر شراء') }}</h2></div>
+          @let draft = purchaseDraft();
+          @let increment = draft.currency === 'JOD' ? 0.001 : 0.01;
+          <form class="area-form fields" #purchaseForm (input)="trackPurchase(purchaseForm)" (change)="trackPurchase(purchaseForm)" (submit)="saveOrder($event, purchaseForm)">
+            <label>{{ t('المورد') }}<select #purchaseSupplier name="supplierId" required>
+              <option value="">{{ t('اختاري المورد') }}</option>
+              @for (supplier of purchasing.suppliers; track supplier.id) { <option [value]="supplier.id">{{ supplier.name }}</option> }
+            </select></label>
+            @if (can('supplier-create')) {
+              <button type="button" class="button outline" [disabled]="busy()" (click)="inlineSupplierError.set(false); supplierDialog.showModal()">{{ t('إضافة مورد') }}</button>
+            }
+            <label>{{ t('الصنف') }}<select name="product" required>
+              <option value="">{{ t('اختاري الصنف') }}</option>
+              @for (item of purchaseCatalog(); track item.id) {
+                <option [value]="item.id">{{ item.materialNumber == null ? product(item.id) + ' · ' + item.id : n.format(item.materialNumber) + ' · ' + product(item.id) }}{{ isImported(item.id) ? ' · ' + t('مستورد') : '' }}</option>
+              }
+            </select></label>
+            @let weighed = isWeighedMaterial(draft.product);
+            @let byKilogram = weighed && draft.quantityUnit === 'kg';
+            @let bySack = weighed && draft.quantityUnit === 'bag';
+            @if (weighed) {
+              <label>{{ t('وحدة الكمية') }}
+                <select name="quantityUnit" [value]="draft.quantityUnit">
+                  <option value="kg">{{ t('كيلو') }}</option><option value="bag">{{ t('شوال') }}</option>
+                </select>
+              </label>
+            }
+            @if (bySack) {
+              <label>{{ t('طريقة إدخال الشوالات') }}
+                <select name="bagInputMode" [value]="draft.bagInputMode">
+                  <option value="count">{{ t('إدخال عدد الشوالات') }}</option>
+                  <option value="weight">{{ t('إدخال الوزن الإجمالي') }}</option>
+                </select>
+              </label>
+              <label>{{ t('وزن الشوال بالكيلوغرام') }}
+                <input name="bagKg" type="number" min="0.001" max="1000" step="0.001" required>
+              </label>
+              @if (draft.bagInputMode === 'weight') {
+                <label>{{ t('الوزن الإجمالي بالكيلوغرام') }}
+                  <input name="bagTotalKg" type="number" min="0.001" max="1000000000" step="0.001" required>
+                </label>
+              } @else {
+                <label>{{ t('عدد الشوالات') }}<input name="quantity" type="number" min="1" max="1000000" step="1" required></label>
+              }
+              <output aria-live="polite" data-sack-result>
+                @if (draft.invalidBagCount) {
+                  {{ t('الوزن الإجمالي لازم يطابق عددًا كاملاً من الشوالات ضمن الحد المسموح.') }}
+                } @else if (draft.bagTotalKg > 0) {
+                  {{ t('عدد الشوالات') }} {{ n.format(draft.quantity) }} · {{ t('الوزن الإجمالي بالكيلوغرام') }} {{ n.format(draft.bagTotalKg) }}
+                }
+              </output>
+            } @else {
+              <label>{{ t('الكمية بوحدة الشراء') }}<input name="quantity" type="number" [min]="byKilogram ? 0.001 : 1" max="1000000" [step]="byKilogram ? 0.001 : 1" required>
+                @if (draft.product && !weighed) { <small>{{ purchaseUnit(draft.product) }}</small> }
+              </label>
+            }
+            <label>{{ t('قيمة البضاعة') }}<input name="total" type="number" max="1000000" [min]="increment" [step]="increment" required></label>
+            <label>{{ t('العملة') }}<select name="currency" [value]="draft.currency">
+              @for (currency of purchaseCurrencies(); track currency) { <option [value]="currency">{{ currencyLabel(currency) }}</option> }
+            </select></label>
+            @if (isImported(draft.product)) {
+              <label>{{ t('تكلفة الشحن للأمر') }}
+                <input name="shipping" type="number" min="0" max="1000000" [step]="increment" value="0">
+                <small>{{ t('تُسجّل تكلفة الشحن بعملة أمر الشراء.') }}</small>
+              </label>
+              <p class="order-availability">{{ t(isRawMaterial(draft.product) ? 'تكلفة وحدة الشراء المتوقعة مع الشحن' : 'تكلفة القطعة المتوقعة مع الشحن') }} <strong data-import-estimate>{{ purchaseEstimate(draft.total, draft.shipping, draft.invalidBagCount ? 0 : draft.quantity, draft.currency) }}</strong></p>
+            }
+            <button class="button primary" type="submit" [disabled]="busy() || draft.invalidBagCount">{{ t('حفظ أمر الشراء') }}</button>
+            @if (state.enableOrderDrafts) { <button type="submit" value="draft" class="button outline" [disabled]="busy() || draft.invalidBagCount">حفظ كمسودة</button> }
+          </form>
+          <dialog #supplierDialog (cancel)="busy() && $event.preventDefault()">
+            <h3>{{ t('إضافة مورد') }}</h3>
+            @if (inlineSupplierError()) { <p role="alert">{{ t('تعذّر إضافة المورد. تحققي من الاسم أو اختاريه من القائمة إذا كان مسجّلًا.') }}</p> }
+            <form class="area-form fields" (submit)="addPurchaseSupplier($event, newSupplierName, purchaseSupplier, supplierDialog)">
+              <label>{{ t('اسم المورد') }}<input #newSupplierName dir="auto" maxlength="100" required autofocus></label>
+              <button type="submit" class="button primary" [disabled]="busy()">{{ t('إضافة مورد') }}</button>
+              <button type="button" class="button outline" [disabled]="busy()" (click)="supplierDialog.close()">{{ t('إلغاء') }}</button>
+            </form>
+          </dialog>
+        </section>
+      }
+      <section class="panel order-demand">
+        <div class="panel-heading"><h2>{{ t('أوامر الشراء') }}</h2><button class="button outline" type="button" [disabled]="busy()" (click)="refresh.emit()">{{ t('تحديث القائمة') }}</button></div>
+        @if (state.enablePurchaseArchive && can('purchase-archive')) {
+          <button type="button" class="button outline" (click)="purchaseFilters.reset(); showPurchaseArchive.set(!purchaseArchiveVisible())">{{ t(purchaseArchiveVisible() ? 'عرض أوامر الشراء النشطة' : 'أرشيف أوامر الشراء') }}</button>
+        }
+        @if (state.enableOrderFilters) { <hm-order-filters [filters]="purchaseFilters" [statuses]="purchaseStatuses" partyLabel="المورد" [t]="filterTranslation"/> }
+        <div class="area-rows">
+          @for (order of visiblePurchases(); track order.id) {
+            <article class="area-row" #purchaseDocument>
+              <div><bdi>PO-{{ order.id }}</bdi><strong>{{ product(order.product) }}</strong><span>{{ order.supplier }}</span>
+                @if (order.imported) { <span class="badge neutral">{{ t('مستورد') }}</span> }
+              </div>
+              <div><span>{{ t('الحالة') }} · {{ t(state.enableOrderFilters ? purchaseStatus(order) : status[order.status]) }}</span><span>{{ t('المستلم') }} {{ n.format(order.received) }} / {{ n.format(order.quantity) }} {{ t(order.purchaseUnit ?? '') }}</span>
+                @if (state.enableOrderFilters && purchaseFollowUp(order)) { <span class="badge supervisor">{{ t('تحتاج متابعة') }}</span> }
+                @if (order.bagKg != null) {
+                  <span>{{ t('وزن الشوال بالكيلوغرام') }} · {{ n.format(order.bagKg) }}</span>
+                  <span>{{ t('الوزن الإجمالي بالكيلوغرام') }} · {{ n.format(order.quantity * order.bagKg) }}</span>
+                }
+                @if (order.total !== undefined && order.currency) {
+                  <span>{{ t('قيمة البضاعة') }} · {{ money(order.total, order.currency) }}</span>
+                  @if (order.shipping != null) {
+                    <span>{{ t('تكلفة الشحن للأمر') }} · {{ money(order.shipping, order.currency) }}</span>
+                    <span>{{ t('إجمالي التكلفة مع الشحن') }} · {{ money(order.total + order.shipping, order.currency) }}</span>
+                    <span data-import-unit-cost>{{ t(order.quantityUnit || isRawMaterial(order.product) ? 'تكلفة وحدة الشراء مع الشحن' : 'تكلفة القطعة مع الشحن') }} · {{ money((order.total + order.shipping) / order.quantity, order.currency, true) }}</span>
+                  }
+                }
+              </div>
+              @if (state.enableOrderProgress) {
+                @let progress = purchaseProgress(order);
+                @let unit = order.purchaseUnit || (order.quantityUnit === 'kg' ? 'كيلو' : order.quantityUnit === 'bag' ? 'شوال' : 'قطعة');
+                <details>
+                  <summary>{{ t('متابعة أمر الشراء') }}</summary>
+                  <dl class="material-totals">
+                    <div><dt>{{ t('الحالة') }}</dt><dd>{{ t(purchaseStatus(order)) }}</dd></div>
+                    <div><dt>{{ t('الكمية المستلمة') }}</dt><dd>{{ n.format(order.received) }} {{ t(unit) }}</dd></div>
+                    <div><dt>{{ t('المتبقي للاستلام') }}</dt><dd>{{ n.format(progress.remaining) }} {{ t(unit) }}</dd></div>
+                    <div><dt>{{ t('الإجراء التالي') }}</dt><dd>{{ t(progress.next) }}</dd></div>
+                    <div><dt>{{ t('الدور على') }}</dt><dd>{{ t(progress.owner) }}</dd></div>
+                  </dl>
+                </details>
+              }
+              @if (order.status === 'pending' && can('purchase-approve')) {
+                <button class="button outline" type="button" [disabled]="busy()" (click)="approve(order)">{{ t('اعتماد أمر الشراء') }}</button>
+              }
+              @if (order.status === 'approved' && order.received < order.quantity && can('purchase-receive')) {
+                <form class="production-receipt" (submit)="receive($event, order, receiptQuantity)">
+                  <label>{{ t('الكمية المستلمة الآن') }}<input #receiptQuantity type="number" [min]="order.quantityUnit === 'kg' ? 0.001 : 1"
+                    [max]="purchaseRemaining(order)" [step]="order.quantityUnit === 'kg' ? 0.001 : 1" required>
+                    @if (order.purchaseUnit) { <small>{{ t(order.purchaseUnit) }}</small> }
+                  </label>
+                  <button class="button primary" type="submit" [disabled]="busy()">{{ t('استلام المشتريات') }}</button>
+                </form>
+              }
+              <button type="button" class="button outline" [hmPrintRecord]="purchaseDocument" [printTitle]="t('أمر الشراء')" [printReference]="'PO-' + order.id">{{ t('طباعة / حفظ PDF') }}</button>
+              @if (state.enablePurchaseArchive && can('purchase-archive') && !purchaseFollowUp(order)) {
+                <button type="button" class="button outline" [disabled]="busy()" (click)="archivePurchase(order, !order.archived)">{{ t(order.archived ? 'استعادة' : 'نقل للأرشيف') }}</button>
+              }
+              @if (order.receipts?.length) {
+                <ul class="operation-receipts">
+                  @for (receipt of order.receipts; track receipt.id) {
+                    <li #purchaseReceiptDocument>
+                      <strong>{{ t('استلام المشتريات') }}</strong> · <bdi>PO-{{ order.id }}</bdi> · {{ n.format(receipt.quantity) }} {{ t(order.purchaseUnit ?? '') }} · {{ date(receipt.receivedAt) }}
+                      <button type="button" class="text-button" [hmPrintRecord]="purchaseReceiptDocument" [printTitle]="t('استلام المشتريات') + ' · ' + product(order.product)" [printReference]="'PO-' + order.id + ' · ' + receipt.id">{{ t('طباعة / حفظ PDF') }}</button>
+                    </li>
+                  }
+                </ul>
+              }
+            </article>
+          } @empty { <p class="empty">{{ t(purchaseArchiveVisible() ? 'لا توجد أوامر شراء مؤرشفة مطابقة.' : purchasing.orders.length ? 'لا توجد طلبات مطابقة للفلاتر.' : 'لا توجد أوامر شراء بعد.') }}</p> }
+        </div>
+      </section>
+    } @else { <p class="panel empty">{{ t('اختاري حسابًا بصلاحية عرض المشتريات.') }}</p> }
+  }
+  @case ('finance') {
+    @if (state.receivables || state.supplierAccounts) {
+      <section class="panel">
+        <div class="panel-heading"><h2>{{ t('الذمم والشيكات حسب العملة') }}</h2><a class="button outline" href="#receivables">{{ t('فتح حسابات العملاء') }}</a></div>
+        <div class="area-rows">
+          @for (balance of balances(); track balance.currency) {
+            <article class="area-row"><strong><bdi>{{ currencyLabel(balance.currency) }}</bdi></strong>
+              <div><span>{{ t('ذمم العملاء') }} · {{ money(balance.receivable, balance.currency) }}</span>
+                <span>{{ t('ذمم الموردين') }} · {{ money(balance.payable, balance.currency) }}</span>
+                <span>{{ t('شيكات التسليم قيد التحصيل') }} · {{ money(balance.pendingCheque, balance.currency) }}</span></div>
+            </article>
+          } @empty { <p class="empty">{{ t('لا توجد فواتير مسجّلة بعد.') }}</p> }
+        </div>
+      </section>
+      <section class="panel order-demand">
+        <div class="panel-heading"><h2>{{ t('فواتير الموردين') }}</h2></div>
+        <div class="area-rows">
+          @for (invoice of state.supplierAccounts ?? []; track invoice.id) {
+            <article class="area-row" #supplierInvoiceDocument>
+              <div><bdi>PI-{{ invoice.id }}</bdi><bdi>PO-{{ invoice.purchaseId }}</bdi><strong>{{ invoice.supplier }}</strong>
+                @if (invoice.reference) { <bdi>{{ invoice.reference }}</bdi> }
+                @if (invoice.invoiceDate) { <span>{{ date(invoice.invoiceDate) }}</span> }
+              </div>
+              <div><span>{{ t('قيمة الفاتورة') }} · {{ money(invoice.total, invoice.currency) }}</span><span>{{ t('المبلغ المتبقي') }} · {{ money(invoice.total - invoice.paid, invoice.currency) }}</span></div>
+              <button type="button" class="button outline" [hmPrintRecord]="supplierInvoiceDocument" [printTitle]="t('فاتورة المورد')" [printReference]="'PI-' + invoice.id">{{ t('طباعة / حفظ PDF') }}</button>
+              @if (invoice.payments?.length) {
+                <ul class="operation-receipts">
+                  @for (payment of invoice.payments; track payment.id) {
+                    <li #supplierPaymentDocument>
+                      <bdi>PI-{{ invoice.id }}</bdi> · {{ invoice.supplier }} · {{ date(payment.paidDate) }} · {{ t(supplierPaymentMethods[payment.method]) }} · {{ money(payment.amount, invoice.currency) }}
+                      @if (payment.reference) { <bdi>{{ payment.reference }}</bdi> }
+                      <button type="button" class="text-button" [hmPrintRecord]="supplierPaymentDocument" [printTitle]="t('دفعة مورد')" [printReference]="'PI-' + invoice.id + ' · ' + payment.id">{{ t('طباعة / حفظ PDF') }}</button>
+                    </li>
+                  }
+                </ul>
+              }
+            </article>
+          } @empty { <p class="empty">{{ t('لا توجد فواتير موردين بعد.') }}</p> }
+        </div>
+      </section>
+    } @else { <p class="panel empty">{{ t('اختاري موظف المحاسبة أو أحد الشريكين لعرض البيانات المالية.') }}</p> }
+  }
+  @case ('parties') {
+    <div class="area-grid">
+      @if (state.customerParties; as records) {
+        <hm-party-directory kind="customer" [records]="records" [editable]="can('customer-create')" [canArchive]="can('customer-archive')" [busy]="busy()" [save]="createParty()" [translate]="partyTranslation"/>
+      }
+      @if (state.supplierParties; as records) {
+        <hm-party-directory kind="supplier" [records]="records" [editable]="can('supplier-create')" [canArchive]="can('supplier-archive')" [busy]="busy()" [save]="createParty()" [translate]="partyTranslation"/>
+      }
+      @if (!state.customerParties && !state.supplierParties) { <p>{{ t('يظهر حسب صلاحية الحساب') }}</p> }
+    </div>
+  }
+  @case ('reports') {
+    <section class="panel mold-report" #moldReportDocument aria-labelledby="mold-report-title">
+      <div class="panel-heading">
+        <h2 id="mold-report-title">{{ t('تقرير القوالب') }}</h2>
+        <button type="button" class="button outline" [disabled]="moldReportInvalidPeriod()" [hmPrintRecord]="moldReportDocument" [printTitle]="t('تقرير القوالب')">{{ t('طباعة / حفظ PDF') }}</button>
+        <div class="production-filters">
+          <label>{{ t('الشفت') }}
+            <select id="mold-report-shift" #reportShift [value]="moldReportShift()"
+                    (change)="moldReportShift.set(reportShift.value)">
+              <option value="all">{{ t('كل الشفتات') }}</option>
+              @for (shift of shiftOptions; track shift.key) {
+                <option [value]="shift.key">{{ t(shift.label) }}</option>
+              }
+            </select>
+          </label>
+          <label>{{ t('من تاريخ التشغيل') }}
+            <input id="mold-report-from" type="date" #reportFrom [value]="moldReportFrom()" (input)="moldReportFrom.set(reportFrom.value)">
+          </label>
+          <label>{{ t('إلى تاريخ التشغيل') }}
+            <input id="mold-report-to" type="date" #reportTo [value]="moldReportTo()" (input)="moldReportTo.set(reportTo.value)">
+          </label>
+        </div>
+      </div>
+      @if (moldReportInvalidPeriod()) {
+        <p class="empty" role="status">{{ t('تاريخ بداية الفترة لازم يكون قبل تاريخ النهاية أو يساويه.') }}</p>
+      } @else if (moldReport().length) {
+        <div class="table-wrap">
+          <table aria-labelledby="mold-report-title">
+            <thead><tr>
+              <th scope="col">{{ t('رقم القالب') }}</th>
+              <th scope="col">{{ t('اسم القالب') }}</th>
+              <th scope="col">{{ t('عدد أوامر التشغيل') }}</th>
+              <th scope="col">{{ t('إجمالي الإنتاج السليم') }}</th>
+              <th scope="col">{{ t('إجمالي التالف') }}</th>
+            </tr></thead>
+            <tbody>
+              @for (row of moldReport(); track row.id) {
+                <tr [attr.data-report-mold-id]="row.id">
+                  <td><span aria-hidden="true" class="compact-cell-label">{{ t('رقم القالب') }}</span><bdi>{{ n.format(row.id) }}</bdi></td>
+                  <td><span aria-hidden="true" class="compact-cell-label">{{ t('اسم القالب') }}</span><bdi>{{ row.name }}</bdi>
+                    @if (row.archived) { <small class="partner-table-note">{{ t('مؤرشف') }}</small> }
+                  </td>
+                  <td><span aria-hidden="true" class="compact-cell-label">{{ t('عدد أوامر التشغيل') }}</span>{{ n.format(row.orders) }}</td>
+                  <td><span aria-hidden="true" class="compact-cell-label">{{ t('إجمالي الإنتاج السليم') }}</span>{{ n.format(row.good) }}</td>
+                  <td><span aria-hidden="true" class="compact-cell-label">{{ t('إجمالي التالف') }}</span>{{ n.format(row.scrap) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="empty" role="status">{{ t('ما في قوالب مسجّلة.') }}</p>
+      }
+    </section>
+    <div class="area-grid">
+      <section class="panel">
+        <div class="panel-heading"><h2>{{ t('تقرير الإنتاج حسب الشفت') }}</h2><a class="text-button" href="#dashboard">{{ t('الرسم البياني') }}</a></div>
+        <div class="area-rows">
+          @for (shift of shifts(); track shift.key) {
+            <article class="area-row"><strong>{{ t(shift.label) }}</strong><div><span>{{ t('أوامر التشغيل') }} {{ n.format(shift.orders) }}</span>
+              <span>{{ t('الإنتاج السليم') }} {{ n.format(shift.good) }}</span><span>{{ t('التالف') }} {{ n.format(shift.scrap) }}</span></div></article>
+          }
+        </div>
+      </section>
+      <section class="panel">
+        <div class="panel-heading">
+          <h2>{{ t('تقرير المبيعات حسب العملة') }}</h2><a class="text-button" href="#finance">{{ t('المحاسبة والمالية') }}</a>
+          @if (state.salesReportFiltersEnabled) {
+            <div class="production-filters">
+              <label>{{ t('العملة') }}
+                <select id="sales-report-currency" #salesCurrency [value]="salesReportCurrency()"
+                        (change)="salesReportCurrency.set(salesCurrency.value)">
+                  @for (currency of currencies; track currency) {
+                    <option [value]="currency" [selected]="salesReportCurrency() === currency">{{ currencyLabel(currency) }}</option>
+                  }
+                  <option value="all">{{ t('كل العملات') }}</option>
+                </select>
+              </label>
+              <label>{{ t('من تاريخ') }}
+                <input id="sales-report-from" type="date" #salesFrom [value]="salesReportFrom()" (input)="salesReportFrom.set(salesFrom.value)">
+              </label>
+              <label>{{ t('إلى تاريخ') }}
+                <input id="sales-report-to" type="date" #salesTo [value]="salesReportTo()" (input)="salesReportTo.set(salesTo.value)">
+              </label>
+            </div>
+          }
+        </div>
+        <div class="area-rows">
+          @if (salesReportInvalidPeriod()) {
+            <p class="empty" role="status">{{ t('تاريخ بداية الفترة لازم يكون قبل تاريخ النهاية أو يساويه.') }}</p>
+          } @else {
+            @for (sale of salesTotals(); track sale.currency) {
+            <article class="area-row" [attr.data-sales-currency]="sale.currency">
+              <div>
+                <span>{{ n.format(sale.quantity) }} {{ t('قطعة') }}</span>
+                @if (sale.refunded) { <span>{{ t('إجمالي المبيعات قبل المرتجعات') }}</span> }
+                <strong>{{ money(sale.total, sale.currency) }}</strong>
+              </div>
+              @if (sale.refunded) {
+                <div>
+                  <span>{{ t('إجمالي المبلغ المسترد') }} <bdi data-sales-total-refund>{{ money(sale.refunded, sale.currency) }}</bdi></span>
+                  <strong>{{ t('صافي البيع بعد المرتجعات') }} <bdi data-sales-total-net>{{ money(sale.total - sale.refunded, sale.currency) }}</bdi></strong>
+                </div>
+              }
+            </article>
+            } @empty {
+              <p class="empty">{{ t(state.salesReportFiltersEnabled ? 'ما في مبيعات أو مرتجعات ضمن الفترة والعملة المختارتين.' : 'لا توجد مبيعات متاحة للعرض بهذا الحساب.') }}</p>
+            }
+          }
+        </div>
+      </section>
+    </div>
+    @if (!salesReportInvalidPeriod() && returnedSalesInvoices().length) {
+      <section class="panel sales-return-report" aria-labelledby="sales-return-report-title">
+        <div class="panel-heading">
+          <h2 id="sales-return-report-title">{{ t('مرتجعات المبيعات حسب الفاتورة') }}</h2>
+          @if (salesReportPeriod().to; as end) {
+            <small>{{ t('صافي البيع والربح لكل فاتورة حتى') }} <bdi>{{ end }}</bdi></small>
+          }
+        </div>
+        <div class="table-wrap">
+          <table aria-labelledby="sales-return-report-title">
+            <thead><tr>
+              <th scope="col">{{ t('فاتورة البيع') }}</th>
+              <th scope="col">{{ t('المرتجع والمبلغ المسترد') }}</th>
+              <th scope="col">{{ t('صافي البيع بعد المرتجعات') }}</th>
+              <th scope="col">{{ t('الربح الإجمالي بعد المرتجعات') }}</th>
+            </tr></thead>
+            <tbody>
+              @for (invoice of returnedSalesInvoices(); track invoice.id) {
+                <tr [attr.data-sales-return-invoice]="invoice.id">
+                  <td><span aria-hidden="true" class="compact-cell-label">{{ t('فاتورة البيع') }}</span><bdi>SI-{{ invoice.id }}</bdi></td>
+                  <td>
+                    <span aria-hidden="true" class="compact-cell-label">{{ t('المرتجع والمبلغ المسترد') }}</span>
+                    @for (entry of invoice.returns; track entry.id) {
+                      <span class="partner-table-note" [attr.data-sales-report-return]="entry.id">
+                        <bdi>SR-{{ entry.id }}</bdi> · <bdi data-sales-report-refund>{{ money(entry.refund, invoice.currency) }}</bdi>
+                        <small><bdi>{{ entry.returnedDate }}</bdi></small>
+                      </span>
+                    }
+                  </td>
+                  <td><span aria-hidden="true" class="compact-cell-label">{{ t('صافي البيع بعد المرتجعات') }}</span>
+                    <bdi data-sales-report-net>{{ money(invoice.netRevenue ?? invoice.total, invoice.currency) }}</bdi>
+                  </td>
+                  <td><span aria-hidden="true" class="compact-cell-label">{{ t('الربح الإجمالي بعد المرتجعات') }}</span>
+                    <bdi data-sales-report-profit>{{ invoice.netGrossProfit == null ? '—' : money(invoice.netGrossProfit, invoice.currency) }}</bdi>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+  }
+  @case ('assistant') {
+    <section class="panel">
+      <div class="panel-heading"><div><h2>{{ t('تنبيهات التشغيل') }}</h2><p>{{ t('تُحسب التنبيهات من المخزون وسجلات الإنتاج باستخدام قواعد محدّدة.') }}</p></div>
+        <button class="button outline" type="button" [disabled]="busy()" (click)="refresh.emit()">{{ t('تحديث التنبيهات') }}</button></div>
+      <div class="area-rows">
+        @for (item of lowStock(); track item[0]) {
+          <article class="area-row"><div><strong>{{ t('مخزون منخفض') }}</strong><span>{{ product(item[0]) }}</span></div>
+            <a class="text-button" href="#stock">{{ t('عرض المستودعات') }}</a></article>
+        }
+        @for (order of waitingReceipt(); track order.id) {
+          <article class="area-row"><div><strong>{{ t('قطع جاهزة للاستلام') }}</strong><bdi>MO-{{ order.id }}</bdi>
+            <span>{{ n.format(order.good - order.received) }} {{ t('قطعة') }}</span></div>
+            <a class="text-button" [href]="'#production/' + order.machine">{{ t('عرض الإنتاج') }}</a></article>
+        }
+        @for (row of mismatches(); track row.order) {
+          <article class="area-row"><div><strong>{{ t('فرق أوزان في آخر تسجيل') }}</strong><bdi>MO-{{ row.order }}</bdi>
+            <span>{{ n.format(row.difference / 1000) }} {{ t('كغ') }}</span></div></article>
+        }
+        @if (!lowStock().length && !waitingReceipt().length && !mismatches().length) { <p class="empty">{{ t('ما في تنبيهات ضمن بيانات حسابك.') }}</p> }
+      </div>
+    </section>
+  }
+  @case ('users') {
+    @if (state.oversight; as oversight) {
+      <section class="panel">
+        <div class="panel-heading"><div><h2>{{ t('صلاحيات الحسابات التجريبية') }}</h2>
+          <p>{{ t('الشريكان يملكان نفس الصلاحيات.') }}</p></div></div>
+        <div class="area-rows">
+          @for (profile of oversight.profiles; track profile.id) {
+            <article class="area-row"><strong>{{ t(profile.label) }}</strong><div>
+              @for (grant of profile.grants; track grant) { <span class="badge neutral">{{ t(actions[grant] ?? grant) }}</span> }
+              @empty { <span>{{ t('عرض فقط') }}</span> }
+            </div></article>
+          }
+        </div>
+      </section>
+      <section class="panel order-demand">
+        <div class="panel-heading"><h2>{{ t('سجل حركات التشغيل والمحاسبة') }}</h2></div>
+        <div class="area-rows">
+          @for (event of oversight.audit; track $index) {
+            <article class="area-row" #auditDocument><div><strong>{{ t(actions[event.action] ?? event.action) }}</strong><bdi>{{ event.subject }}</bdi></div>
+              <div><span>{{ actor(event.actor) }}</span><small>{{ date(event.date) }}</small></div>
+              <button type="button" class="text-button" [hmPrintRecord]="auditDocument" [printTitle]="t(actions[event.action] ?? event.action)" [printReference]="event.subject">{{ t('طباعة / حفظ PDF') }}</button>
+            </article>
+          } @empty { <p class="empty">{{ t('لا توجد حركات مسجّلة بعد.') }}</p> }
+        </div>
+      </section>
+    } @else { <p class="panel empty">{{ t('اختاري أحد الشريكين لعرض الصلاحيات والسجل.') }}</p> }
+  }
+  @case ('machines') {
+    <section class="panel">
+      <div class="panel-heading">
+        <a class="button outline" href="#production">{{ t('الرجوع إلى الإنتاج') }}</a>
+        <button type="button" class="button primary" (click)="showMoldCatalog(moldCatalogHeading, false)">{{ t('إدارة القوالب') }}</button>
+        <button type="button" class="button outline" (click)="showMoldCatalog(moldCatalogHeading, true)">{{ t('أرشيف القوالب') }}</button>
+        @if (can('machine-save')) {
+          <button type="button" class="button primary" [disabled]="busy()" (click)="openMachineEditor('new', machineEditDialog)">
+            {{ t('إضافة آلة') }}
+          </button>
+        }
+      </div>
+      @if (!can('machine-save')) {
+        <p class="access-feedback" role="status">{{ t('للإضافة والتعديل، اختاري المدير الإداري أو مدير الإنتاج من قائمة الحساب التجريبي أعلى الصفحة.') }}</p>
+      }
+      <div class="area-rows" aria-label="{{ t('عرض الآلات') }}">
+        <div class="area-row">
+          <div>
+            <button type="button" class="button outline" [attr.aria-pressed]="!showingArchivedMachines()"
+                    (click)="showingArchivedMachines.set(false)">{{ t('الآلات النشطة') }}</button>
+            <button type="button" class="button outline" [attr.aria-pressed]="showingArchivedMachines()"
+                    (click)="showingArchivedMachines.set(true)">{{ t('أرشيف الآلات') }}</button>
+          </div>
+        </div>
+      </div>
+      <div class="area-rows">
+        @for (item of listedMachines(); track item.id) {
+          <article class="area-row" [attr.data-machine-code]="item.code || item.id">
+            <div>
+              <strong><bdi>{{ item.code || item.id }}</bdi></strong>
+              @if (item.archived) { <span class="badge neutral">{{ t('موقوفة') }}</span> }
+              <div>{{ t('الموديل') }} · <bdi>{{ item.model || '—' }}</bdi></div>
+              <div>{{ t('وظيفة الآلة') }} · {{ item.purpose || '—' }}</div>
+              @if (can('machine-service-record') && !item.archived) {
+                @let maintenance = weeklyMaintenance(item.id);
+                <div data-machine-maintenance>{{ t(maintenance.label) }}
+                  @if (maintenance.due; as due) { · {{ serviceTime().format(due) }} }
+                </div>
+              }
+            </div>
+            <div>
+              <a class="text-button" [href]="'#production/' + (item.code || item.id)">{{ t('أوامر التشغيل') }}</a>
+              @if (can('machine-service-record')) {
+                <button type="button" class="button outline" data-machine-service
+                        (click)="openMachineService(item, machineServiceDialog)">{{ t('سجل الصيانة والقوالب') }}</button>
+              }
+              @if (can('machine-save')) {
+                <button type="button" class="button outline" [disabled]="busy()"
+                        (click)="openMachineEditor(item, machineEditDialog)">{{ t('تعديل بيانات الآلة') }}</button>
+              }
+              @if (can('machine-archive')) {
+                @if (item.archived) {
+                  <button type="button" class="button outline" [disabled]="busy()" (click)="updateMachineArchive(item, false)">{{ t('إعادة تفعيل الآلة') }}</button>
+                } @else {
+                  <button type="button" class="button outline" [disabled]="busy()"
+                          (click)="openMachineArchive(item, machineArchiveDialog)">{{ t('حذف من قائمة الآلات') }}</button>
+                }
+              }
+            </div>
+          </article>
+        } @empty {
+          <p class="empty">{{ t(showingArchivedMachines() ? 'ما في آلات بالأرشيف.' : 'ما في آلات نشطة.') }}</p>
+        }
+      </div>
+    </section>
+    <dialog #machineServiceDialog aria-labelledby="machine-service-title" (close)="serviceMachine.set(null)"
+            (cancel)="busy() && $event.preventDefault()">
+      @if (serviceMachine(); as item) {
+        <div class="dialog-heading">
+          <h2 id="machine-service-title">{{ t('سجل الصيانة والقوالب') }} · <bdi>{{ item.code || item.id }}</bdi></h2>
+          <button class="button outline" type="button" [disabled]="busy()" (click)="machineServiceDialog.close()">{{ t('إغلاق') }}</button>
+        </div>
+        @if (machineError()) { <p class="form-error" role="alert">{{ machineError() }}</p> }
+        @if (!item.archived) {
+          <form class="production-step" id="machine-service-form" #serviceForm (submit)="recordMachineService($event, serviceForm, item)">
+            <div class="fields">
+              <label>{{ t('نوع الحركة') }}
+                <select name="kind" #serviceType [value]="serviceKind()" (change)="serviceKind.set(serviceType.value === 'maintenance' ? 'maintenance' : 'mold')">
+                  <option value="mold">{{ t('تركيب أو تبديل قالب') }}</option>
+                  <option value="maintenance">{{ t('صيانة أسبوعية') }}</option>
+                </select>
+              </label>
+              @if (serviceKind() === 'mold') {
+                <label>{{ t('القالب المركّب') }}
+                  <select name="moldId" required [disabled]="!serviceMolds().length">
+                    <option value="">{{ t('اختاري القالب') }}</option>
+                    @for (mold of serviceMolds(); track mold.id) { <option [value]="mold.id">{{ n.format(mold.id) }} · {{ mold.name }}</option> }
+                  </select>
+                  @if (!serviceMolds().length) { <small>{{ t('ما في قوالب نشطة.') }}</small> }
+                </label>
+              }
+              <label>{{ t('اسم المنفّذ') }}<input name="operatorName" dir="auto" maxlength="100" required></label>
+              <label>{{ t('وقت التنفيذ') }}<input name="performedAt" type="datetime-local">
+                <small>{{ t('اتركيه فاضي لتسجيل الوقت الحالي.') }}</small>
+              </label>
+              <label>{{ t('ملاحظات') }}<input name="notes" dir="auto" maxlength="240"></label>
+            </div>
+            <button class="button primary" type="submit" [disabled]="busy() || (serviceKind() === 'mold' && !serviceMolds().length)">{{ t('حفظ الحركة') }}</button>
+          </form>
+        }
+        <div class="area-rows">
+          @for (entry of serviceHistory(); track entry.id) {
+            <article class="area-row" #serviceDocument [attr.data-service-record]="entry.id">
+              <div>
+                <strong>{{ t(entry.kind === 'maintenance' ? 'صيانة أسبوعية' : entry.previousMold && entry.previousMold !== entry.moldName ? 'تبديل قالب' : 'تركيب قالب') }}</strong>
+                @if (entry.moldName) {
+                  @if (entry.previousMold && entry.previousMold !== entry.moldName) { <bdi>{{ entry.previousMold }}</bdi> · }
+                  <bdi>{{ n.format(entry.moldId!) }} · {{ entry.moldName }}</bdi>
+                }
+                <span>{{ t('اسم المنفّذ') }} · <bdi>{{ entry.operatorName }}</bdi></span>
+              </div>
+              <div>
+                <span>{{ serviceTime().format(entry.date) }}</span>
+                <span>{{ t('سجّلها') }} · {{ entry.recordedByLabel ? t(entry.recordedByLabel) : actor(entry.recordedBy) }}</span>
+                @if (entry.notes) { <small>{{ entry.notes }}</small> }
+              </div>
+              <button type="button" class="text-button" [hmPrintRecord]="serviceDocument" [printTitle]="t('سجل الصيانة والقوالب')" [printReference]="(item.code || item.id) + ' · ' + entry.id">{{ t('طباعة / حفظ PDF') }}</button>
+            </article>
+          } @empty { <p class="empty">{{ t('ما في حركات مسجّلة لهالآلة.') }}</p> }
+        </div>
+      }
+    </dialog>
+    <section class="panel mold-catalog" aria-labelledby="mold-catalog-title">
+      <div class="panel-heading">
+        <div>
+          <h2 id="mold-catalog-title" #moldCatalogHeading tabindex="-1">{{ t(showingArchivedMolds() ? 'أرشيف القوالب' : 'القوالب النشطة') }}</h2>
+          <p>{{ t(showingArchivedMolds() ? 'هنا القوالب اللي نقلتيها للأرشيف وبتقدري تستعيديها.' : 'القوالب النشطة متاحة لكل الآلات في أوامر التشغيل.') }}</p>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="button" [class.primary]="!showingArchivedMolds()" [class.outline]="showingArchivedMolds()" [attr.aria-pressed]="!showingArchivedMolds()"
+                  (click)="showingArchivedMolds.set(false)">{{ t('القوالب النشطة') }}</button>
+          <button type="button" class="button" [class.primary]="showingArchivedMolds()" [class.outline]="!showingArchivedMolds()" [attr.aria-pressed]="showingArchivedMolds()"
+                  (click)="showingArchivedMolds.set(true)">{{ t('أرشيف القوالب') }}</button>
+        </div>
+      </div>
+      @if (!showingArchivedMolds() && can('mold-create')) {
+        <form class="area-form production-receipt" #newMoldForm (submit)="createMold($event, newMoldForm)">
+          <label>{{ t('اسم القالب') }}<input name="name" dir="auto" maxlength="100" required></label>
+          <button class="button primary" type="submit" [disabled]="busy()">{{ t('إضافة القالب') }}</button>
+        </form>
+      }
+      <div class="area-rows">
+        @for (mold of listedMolds(); track mold.id) {
+          <article class="area-row" [attr.data-mold-id]="mold.id">
+            <div>
+              <small>{{ t('رقم القالب') }} <bdi data-mold-number>{{ number().format(mold.id) }}</bdi></small>
+              <strong><bdi>{{ mold.name }}</bdi></strong>
+            </div>
+            <div class="dialog-actions">
+              @if (!mold.archived && can('mold-rename')) {
+                <button type="button" class="button outline" data-edit-mold [disabled]="busy()" (click)="openMoldEditor(mold, moldEditDialog)">
+                  {{ t('تعديل القالب') }}
+                </button>
+              }
+              @if (can('mold-archive')) {
+                @if (mold.archived) {
+                  <button type="button" class="button outline" [disabled]="busy()" (click)="updateMoldArchive(mold, false)">
+                    {{ t('استعادة القالب') }}
+                  </button>
+                } @else {
+                  <button type="button" class="button outline" [disabled]="busy()" (click)="openMoldArchive(mold, moldArchiveDialog)">
+                    {{ t('حذف القالب من القائمة') }}
+                  </button>
+                }
+              }
+            </div>
+          </article>
+        } @empty {
+          <p class="empty">{{ t(showingArchivedMolds() ? 'ما في قوالب بالأرشيف.' : 'ما في قوالب نشطة.') }}</p>
+        }
+      </div>
+    </section>
+    <dialog #moldEditDialog aria-labelledby="mold-editor-title" (close)="moldEditor.set(null)"
+            (cancel)="busy() && $event.preventDefault()">
+      @if (moldEditor(); as mold) {
+        <div class="dialog-heading"><h2 id="mold-editor-title">{{ t('تعديل القالب') }}</h2></div>
+        @if (machineError()) { <p class="form-error" role="alert">{{ machineError() }}</p> }
+        <form #moldForm (submit)="renameMold($event, moldForm, mold, moldEditDialog)">
+          <label>{{ t('اسم القالب') }}
+            <input name="name" dir="auto" maxlength="100" required [value]="mold.name">
+          </label>
+          <div class="dialog-actions">
+            <button type="button" class="button outline" [disabled]="busy()" (click)="moldEditDialog.close()">{{ t('إلغاء') }}</button>
+            <button type="submit" class="button primary" [disabled]="busy()">{{ t('حفظ اسم القالب') }}</button>
+          </div>
+        </form>
+      }
+    </dialog>
+    <dialog #moldArchiveDialog aria-labelledby="mold-archive-title" aria-describedby="mold-archive-note"
+            (close)="moldArchiveCandidate.set(null)" (cancel)="busy() && $event.preventDefault()">
+      @if (moldArchiveCandidate(); as mold) {
+        <div class="dialog-heading"><h2 id="mold-archive-title">{{ t('تأكيد حذف القالب') }} <bdi>{{ mold.name }}</bdi></h2></div>
+        <p id="mold-archive-note">{{ t('القالب رح يختفي من الاختيارات الجديدة. تقدري تستعيديه من أرشيف القوالب.') }}</p>
+        @if (machineError()) { <p class="form-error" role="alert">{{ machineError() }}</p> }
+        <div class="dialog-actions">
+          <button type="button" class="button outline" autofocus [disabled]="busy()" (click)="moldArchiveDialog.close()">{{ t('إلغاء') }}</button>
+          <button type="button" class="button primary" [disabled]="busy()" (click)="updateMoldArchive(mold, true, moldArchiveDialog)">
+            {{ t('نقل القالب للأرشيف') }}
+          </button>
+        </div>
+      }
+    </dialog>
+    <dialog #machineEditDialog aria-labelledby="machine-editor-title" (close)="machineEditor.set(null)"
+            (cancel)="busy() && $event.preventDefault()">
+      @if (machineEditor(); as draft) {
+        @let item = draft === 'new' ? null : draft;
+        <div class="dialog-heading"><h2 id="machine-editor-title">
+          {{ t(item ? 'تعديل بيانات الآلة' : 'إضافة آلة') }} @if (item) { <bdi>{{ item.code || item.id }}</bdi> }
+        </h2></div>
+        @if (machineError()) { <p class="form-error" role="alert">{{ machineError() }}</p> }
+        <form id="machine-catalog-form" #machineForm (submit)="saveMachine($event, machineForm, draft, machineEditDialog)">
+          <div class="fields">
+            <label>{{ t('رمز الآلة') }}<input name="code" dir="ltr" maxlength="24" required [value]="item?.code || ''"></label>
+            <label>{{ t('الموديل') }}<input name="model" dir="auto" maxlength="80" [value]="item?.model ?? ''"></label>
+            <label>{{ t('وظيفة الآلة') }}<input name="purpose" dir="auto" maxlength="160" [value]="item?.purpose ?? ''"></label>
+          </div>
+          <div class="dialog-actions">
+            <button type="button" class="button outline" [disabled]="busy()" (click)="machineEditDialog.close()">{{ t('إلغاء') }}</button>
+            <button type="submit" class="button primary" [disabled]="busy()">{{ t('حفظ بيانات الآلة') }}</button>
+          </div>
+        </form>
+      }
+    </dialog>
+    <dialog #machineArchiveDialog aria-labelledby="machine-archive-title" aria-describedby="machine-archive-question machine-archive-info"
+            (close)="archiveCandidate.set(null)" (cancel)="busy() && $event.preventDefault()">
+      @if (archiveCandidate(); as candidate) {
+        <div class="dialog-heading"><h2 id="machine-archive-title">{{ t('تأكيد حذف الآلة') }} <bdi>{{ candidate.code || candidate.id }}</bdi></h2></div>
+        <p id="machine-archive-question">{{ t('متأكدة إنك بدك تحذفي هالآلة من قائمة الآلات النشطة؟') }}</p>
+        <p id="machine-archive-info">{{ t('بتنحفظ بالأرشيف مع أوامرها السابقة، وبتقدري ترجّعيها وقت ما بدك.') }}</p>
+        @if (machineError()) { <p class="form-error" role="alert">{{ machineError() }}</p> }
+        <div class="dialog-actions">
+          <button type="button" class="button outline" autofocus [disabled]="busy()" (click)="machineArchiveDialog.close()">{{ t('إلغاء') }}</button>
+          <button type="button" class="button primary" [disabled]="busy()"
+                  (click)="updateMachineArchive(candidate, true, machineArchiveDialog)">{{ t('حذف من القائمة ونقل للأرشيف') }}</button>
+        </div>
+      }
+    </dialog>
+  }
+  @case ('settings') {
+    <div class="area-grid">
+      @if (state.companyInvoiceDetails; as company) {
+        @if (can('company-invoice-details-save')) {
+          <section class="panel" aria-labelledby="company-invoice-settings-title">
+            <div class="panel-heading"><div>
+              <h2 id="company-invoice-settings-title">{{ t('بيانات الشركة على الفاتورة') }}</h2>
+              <p>{{ t('تظهر البيانات المحفوظة في فاتورة البيع عند الطباعة أو الحفظ PDF.') }}</p>
+            </div></div>
+            <form class="production-step" id="company-invoice-settings" #companyForm (submit)="saveCompanyInvoice($event, companyForm)">
+              <div class="fields">
+                <label>{{ t('عنوان الشركة') }}
+                  <textarea name="address" rows="2" maxlength="240" dir="auto" autocomplete="street-address"
+                            [value]="company.address" [disabled]="busy()"></textarea>
+                </label>
+                <label>{{ t('رقم التواصل') }}
+                  <input name="phone" type="tel" maxlength="40" dir="ltr" autocomplete="tel"
+                         [value]="company.phone" [disabled]="busy()">
+                </label>
+              </div>
+              <div class="dialog-actions">
+                <button class="button primary" type="submit" [disabled]="busy()">{{ t('حفظ بيانات الشركة') }}</button>
+              </div>
+            </form>
+          </section>
+        }
+      }
+      <section class="panel">
+        <div class="panel-heading"><div><h2>{{ t('إعدادات الواجهة') }}</h2><p>{{ t('تُحفظ تفضيلات اللغة والمظهر على هذا المتصفح.') }}</p></div></div>
+        <div class="area-rows">
+          <div class="area-row"><strong>{{ t('اللغة') }}</strong><button class="button outline" type="button" (click)="languageChanged.emit()">{{ language() === 'ar' ? 'English' : 'العربية' }}</button></div>
+          <div class="area-row"><strong>{{ t('المظهر') }}</strong><button class="button outline" type="button" (click)="themeChanged.emit()">{{ t(theme() === 'dark' ? 'الوضع النهاري' : 'الوضع الليلي') }}</button></div>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="panel-heading"><h2>{{ t('بيانات المصنع') }}</h2></div>
+        <div class="area-rows"><div class="area-row"><strong><bdi>H&amp;M GROUP</bdi></strong></div>
+          <div class="area-row"><a class="text-button" href="#machines">{{ t('إدارة الآلات والقوالب') }}</a></div>
+          <div class="area-row"><span>{{ t('شفتات الإنتاج') }}</span><strong>{{ n.format(shifts().length) }}</strong></div></div>
+      </section>
+    </div>
+  }
+}

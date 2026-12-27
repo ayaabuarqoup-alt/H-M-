@@ -11,7 +11,9 @@
     "@angular/compiler": "^22.0.0",
     "@angular/core": "^22.0.0",
     "@angular/platform-browser": "^22.0.0",
-    "rxjs": "^7.8.2"
+    "onnxruntime-web": "1.22.0",
+    "rxjs": "^7.8.2",
+    "sharp": "0.34.5"
   },
   "devDependencies": {
     "@angular/build": "^22.0.0",

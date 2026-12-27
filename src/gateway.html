@@ -1,0 +1,145 @@
+@let current = page();
+@let registering = current === 'register';
+@let auth = current === 'access' || current === 'register';
+@let isEnglish = preferences().language === 'en';
+@let dark = preferences().theme === 'dark';
+@let themeLabel = t(dark ? 'الوضع النهاري' : 'الوضع الليلي');
+@let fieldErrors = errors();
+@let message = feedback();
+
+<div id="gateway" [attr.data-workspace]="current !== 'welcome' && current !== 'access' && current !== 'register'">
+  <header class="entry-header">
+    <a class="entry-brand" href="#welcome" (click)="open($event, 'welcome')" [attr.aria-label]="t('الصفحة الرئيسية')">
+      <img src="assets/hm-logo.png" alt="" width="44" height="44">
+      <span><strong lang="en" dir="ltr">H&amp;M GROUP</strong><small>{{ t('منصة إدارة المصنع') }}</small></span>
+    </a>
+    <div class="preferences">
+      <button class="preference" type="button" data-language (click)="changeLanguage()">
+        <span data-icon="globe"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a16 16 0 0 1 0 18 16 16 0 0 1 0-18z"/></svg></span>
+        <span data-language-label [lang]="isEnglish ? 'ar' : 'en'" dir="auto">{{ isEnglish ? 'العربية' : 'English' }}</span>
+      </button>
+      <button class="preference theme-toggle" type="button" data-theme-toggle [attr.aria-label]="themeLabel" (click)="changeTheme()">
+        <span data-theme-icon><svg viewBox="0 0 24 24" aria-hidden="true">
+          @if (dark) {
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5M5 19"/>
+          } @else {
+            <path d="M20.5 14A8.7 8.7 0 0 1 10 3.5 9 9 0 1 0 20.5 14z"/>
+          }
+        </svg></span>
+        <span data-theme-label>{{ themeLabel }}</span>
+      </button>
+    </div>
+  </header>
+  @if (current !== 'welcome' && current !== 'access' && current !== 'register') {
+    <hm-production-preview [language]="preferences().language" [theme]="preferences().theme" [section]="current" [routeMachine]="productionMachine()"
+                           (languageChanged)="changeLanguage()" (themeChanged)="changeTheme()"/>
+  } @else {
+  <main class="entry-layout" id="entry-layout" [attr.data-auth]="auth">
+    <section class="entry-content">
+      @if (!auth) {
+        <div id="welcome-panel">
+          <p class="entry-kicker"><span></span>{{ t('منصة عمليات المصنع') }}</p>
+          <h1 id="welcome-title" tabindex="-1">{{ t('أهلًا بك في') }}<br><bdi lang="en">H&amp;M Group</bdi></h1>
+          <p class="entry-description">{{ t('تابع مبيعات المصنع وحركة المخزون ومراجعات الشفت من مكان واحد.') }}</p>
+          <div class="welcome-actions">
+            <a class="entry-primary" href="#access" (click)="open($event, 'access')">
+              <span data-icon="login"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="4"/><path d="m11 12 8 8m-3-3 2-2m-5 0 2-2"/></svg></span>
+              <span>{{ t('الدخول إلى المنصة') }}</span>
+            </a>
+            <a class="welcome-register" href="#dashboard" (click)="open($event, 'dashboard')">{{ t('لوحة التحكم') }}</a>
+            <a class="welcome-register" href="#register" (click)="open($event, 'register')">{{ t('إنشاء حساب') }}</a>
+            <a class="welcome-register" href="#production" (click)="open($event, 'production')">{{ t('معاينة الإنتاج') }}</a>
+            <a class="welcome-register" href="#stock" (click)="open($event, 'stock')">{{ t('معاينة المخزون') }}</a>
+            <a class="welcome-register" href="#orders" (click)="open($event, 'orders')">{{ t('معاينة طلبات العملاء') }}</a>
+            <a class="welcome-register" href="#receivables" (click)="open($event, 'receivables')">{{ t('معاينة حسابات العملاء') }}</a>
+          </div>
+        </div>
+      } @else {
+        <div id="auth-panel">
+          <a class="return-link" href="#welcome" (click)="open($event, 'welcome')">
+            <span data-icon="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>
+            <span>{{ t('الصفحة الرئيسية') }}</span>
+          </a>
+          <h1 id="access-title" tabindex="-1">{{ t(registering ? 'أنشئ حسابًا جديدًا' : 'أهلًا بعودتك') }}</h1>
+          <p class="entry-description" id="access-description">{{ t(registering ? 'أدخل اسمك وبريدك الإلكتروني لاستخدام النسخة التجريبية.' : 'سجّل دخولك لمتابعة عمليات المصنع.') }}</p>
+          <nav class="access-tabs" id="local-access-tabs" [attr.aria-label]="t('خيارات الحساب')">
+            <a href="#access" (click)="open($event, 'access')" [attr.aria-current]="current === 'access' ? 'page' : null">{{ t('تسجيل الدخول') }}</a>
+            <a href="#register" (click)="open($event, 'register')" [attr.aria-current]="registering ? 'page' : null">{{ t('إنشاء حساب') }}</a>
+          </nav>
+          <form class="access-form" id="access-form" #accessForm autocomplete="off" novalidate
+                [attr.aria-busy]="busy() || null" (submit)="submit($event, accessForm, emailInput)">
+            @if (registering) {
+              <div class="access-field" id="account-name-field">
+                <label for="auth-name">{{ t('الاسم الكامل') }}</label>
+                <input name="name" id="auth-name" autocomplete="off" maxlength="80" required (input)="clearError('name')"
+                       [attr.aria-invalid]="fieldErrors.name ? 'true' : null" [attr.aria-describedby]="fieldErrors.name ? 'auth-name-error' : null">
+                @if (fieldErrors.name; as error) { <p class="field-error" id="auth-name-error">{{ t(error) }}</p> }
+              </div>
+            }
+            <div class="access-field">
+              <label for="auth-email">{{ t('البريد الإلكتروني') }}</label>
+              <input #emailInput name="email" id="auth-email" type="email" autocomplete="off" maxlength="254"
+                     placeholder="name@example.com" dir="ltr" required [value]="email()" (input)="clearError('email')"
+                     [attr.aria-invalid]="fieldErrors.email ? 'true' : null" [attr.aria-describedby]="fieldErrors.email ? 'auth-email-error' : null">
+              @if (fieldErrors.email; as error) { <p class="field-error" id="auth-email-error">{{ t(error) }}</p> }
+            </div>
+            <div class="access-field">
+              <label for="auth-password">{{ t('كلمة المرور') }}</label>
+              <div class="password-input">
+                <input name="password" id="auth-password" [type]="passwordVisible() ? 'text' : 'password'"
+                       autocomplete="off" maxlength="128" [minLength]="registering ? 8 : 1" dir="ltr" required
+                       (input)="clearError('password')" [attr.aria-invalid]="fieldErrors.password ? 'true' : null"
+                       [attr.aria-describedby]="fieldErrors.password ? 'auth-password-error' : registering ? 'auth-password-hint' : null">
+                <button type="button" class="password-toggle" data-password-toggle="password" aria-controls="auth-password"
+                        (click)="passwordVisible.update(toggle)" [attr.aria-label]="t(passwordVisible() ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور')">
+                  <ng-container [ngTemplateOutlet]="eye" [ngTemplateOutletContext]="{ visible: passwordVisible() }"/>
+                </button>
+              </div>
+              @if (registering && !fieldErrors.password) { <p class="field-hint" id="auth-password-hint">{{ t('استخدم ٨ أحرف على الأقل.') }}</p> }
+              @if (fieldErrors.password; as error) { <p class="field-error" id="auth-password-error">{{ t(error) }}</p> }
+            </div>
+            @if (registering) {
+              <div class="access-field" id="confirm-password-field">
+                <label for="auth-confirm">{{ t('تأكيد كلمة المرور') }}</label>
+                <div class="password-input">
+                  <input name="confirm" id="auth-confirm" [type]="confirmationVisible() ? 'text' : 'password'" autocomplete="off"
+                         maxlength="128" dir="ltr" required (input)="clearError('confirm')"
+                         [attr.aria-invalid]="fieldErrors.confirm ? 'true' : null" [attr.aria-describedby]="fieldErrors.confirm ? 'auth-confirm-error' : null">
+                  <button type="button" class="password-toggle" data-password-toggle="confirm" aria-controls="auth-confirm"
+                          (click)="confirmationVisible.update(toggle)" [attr.aria-label]="t(confirmationVisible() ? 'إخفاء تأكيد كلمة المرور' : 'إظهار تأكيد كلمة المرور')">
+                    <ng-container [ngTemplateOutlet]="eye" [ngTemplateOutletContext]="{ visible: confirmationVisible() }"/>
+                  </button>
+                </div>
+                @if (fieldErrors.confirm; as error) { <p class="field-error" id="auth-confirm-error">{{ t(error) }}</p> }
+              </div>
+            }
+            <p id="auth-feedback" class="access-feedback" role="status" [hidden]="!message" [attr.data-kind]="message?.kind">{{ message ? t(message.text) : '' }}</p>
+            <button class="entry-primary" id="access-submit" type="submit" [disabled]="busy()">
+              <span data-icon="login"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="4"/><path d="m11 12 8 8m-3-3 2-2m-5 0 2-2"/></svg></span>
+              <span id="access-submit-label">{{ t(registering ? (busy() ? 'جارٍ إنشاء الحساب…' : 'إنشاء حساب') : (busy() ? 'جارٍ تسجيل الدخول…' : 'تسجيل الدخول')) }}</span>
+            </button>
+          </form>
+          <button type="button" class="button outline demo-access" id="demo-access" (click)="enterPreview()">
+            <span data-icon="flask"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6m-5 0v6l-5 8a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-8V3M8 14h8"/></svg></span>
+            <span>{{ t('الدخول التجريبي دون حساب') }}</span>
+          </button>
+          <p class="auth-note" id="local-auth-note">{{ t('استخدم بيانات وهمية للتجربة. تنتهي الحسابات المؤقتة عند تحديث الصفحة أو تسجيل الخروج.') }}</p>
+        </div>
+      }
+    </section>
+    <figure class="entry-visual">
+      <div class="logo-stage"><div class="logo-frame">
+        <img src="assets/hm-logo.png" [alt]="t('شعار H&M Group لصناعة العبوات البلاستيكية')" width="312" height="312">
+      </div></div>
+      <figcaption><span aria-hidden="true"></span>{{ t('صناعة العبوات البلاستيكية') }}<span aria-hidden="true"></span></figcaption>
+    </figure>
+  </main>
+  }
+</div>
+
+<ng-template #eye let-visible="visible">
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/>
+    @if (visible) { <path d="M3 3l18 18"/> }
+  </svg>
+</ng-template>

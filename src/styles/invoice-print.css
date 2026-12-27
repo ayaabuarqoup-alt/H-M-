@@ -1,0 +1,119 @@
+.sales-invoice-paper { display: none; }
+
+@page sales-invoice {
+  size: A4;
+  margin: 16mm;
+}
+
+@media print {
+  html:has(body > .sales-invoice-paper) { background: #fff; }
+  body:has(> .sales-invoice-paper) {
+    min-height: 0;
+    margin: 0;
+    overflow: visible;
+    background: #fff;
+  }
+  body:has(> .sales-invoice-paper) > :not(.sales-invoice-paper) { display: none !important; }
+  body > .sales-invoice-paper {
+    page: sales-invoice;
+    display: block;
+    color: #14263b;
+    background: #fff;
+    font: 11pt/1.5 Tahoma, Arial, sans-serif;
+    print-color-adjust: exact;
+  }
+  .sales-invoice-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: .8rem 1rem;
+    border-block-end: 3px solid #bd8d40;
+    background: #f2f5f9;
+  }
+  .sales-invoice-brand { display: flex; align-items: center; gap: .9rem; }
+  .sales-invoice-brand strong { font-size: 10pt; color: #40556c; }
+  .sales-invoice-header img { object-fit: contain; }
+  .sales-invoice-header h1 { font-size: 21pt; margin: 0; line-height: 1.25; }
+  .sales-invoice-document-id { display: grid; justify-items: end; gap: .35rem; }
+  .sales-invoice-document-id > strong { font-size: 17pt; line-height: 1.2; }
+  .sales-invoice-paper h2 { font-size: 13pt; margin: 1rem 0 .45rem; }
+  .sales-invoice-contact {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: .35rem 1.5rem;
+    margin: .7rem 0 0;
+    padding-block-end: .55rem;
+    border-block-end: 1px solid #cbd5e1;
+    break-inside: avoid;
+  }
+  .sales-invoice-contact > div:has(.sales-invoice-address) { flex: 1 1 15rem; min-width: 0; }
+  .sales-invoice-address { white-space: pre-line; overflow-wrap: anywhere; text-align: start; }
+  .sales-invoice-meta,
+  .sales-invoice-summary {
+    display: grid;
+    gap: .8rem 1.5rem;
+    margin: 1.1rem 0;
+    break-inside: avoid;
+  }
+  .sales-invoice-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sales-invoice-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: .75rem;
+    border-block: 1px solid #cbd5e1;
+    background: #f7f9fc;
+  }
+  .sales-invoice-paper dt { font-size: 9.5pt; color: #40556c; }
+  .sales-invoice-paper dd { margin: .12rem 0 0; font-weight: 700; }
+  .sales-invoice-paper .sales-invoice-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: .55rem 0;
+    table-layout: auto;
+    text-align: start;
+  }
+  .sales-invoice-table thead { display: table-header-group; background: #eef2f7; }
+  .sales-invoice-table tr { break-inside: avoid; }
+  .sales-invoice-paper .sales-invoice-table :is(th, td) {
+    border-block-end: 1px solid #cbd5e1;
+    padding: .55rem .6rem;
+    text-align: start;
+  }
+  .sales-invoice-paper .sales-invoice-payments :is(th, td):first-child { text-align: center; }
+  .sales-invoice-payments th[scope="row"] { color: #174477; font-variant-numeric: tabular-nums; }
+  .sales-invoice-payments small { display: block; color: #40556c; }
+  .sales-invoice-status {
+    display: inline-block;
+    margin: 0;
+    padding: .25rem .6rem;
+    border: 1px solid currentColor;
+    border-radius: .25rem;
+    font-weight: 700;
+    font-size: 9.5pt;
+  }
+  .sales-invoice-status.sales-invoice-paid { color: #145b43; background: #edf7f2; }
+  .operation-print-paper > div, .operation-print-paper > ul { margin-block-start: .85rem; }
+  .operation-print-paper .sales-invoice-header h1 { flex: 1; font-size: 17pt; }
+  .operation-print-paper :is(.area-row, .work-material, .production-step) {
+    display: block;
+    margin: .5rem 0;
+    padding: .5rem 0;
+    border: 0;
+    border-block-end: 1px solid #cbd5e1;
+    background: transparent;
+    color: inherit;
+  }
+  .operation-print-paper :is(.details, .material-totals) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .65rem 1rem;
+  }
+  .operation-print-paper :is(dl, li) { break-inside: avoid; }
+  .operation-print-paper :is(.details, .material-totals) > div { color: inherit; background: #f7f9fc; border-color: #cbd5e1; }
+  .operation-print-paper :is(span, small, strong, dd, bdi) { color: inherit; }
+  .operation-print-paper :is(.area-row, li) :is(span, strong, bdi) + :is(span, strong, bdi) { margin-inline-start: .45em; }
+  .operation-print-paper :is(table, .table-scroll) { width: 100%; overflow: visible; }
+  .operation-print-paper thead { display: table-header-group; }
+  .operation-print-paper th, .operation-print-paper td { color: #14263b; border-color: #cbd5e1; }
+}

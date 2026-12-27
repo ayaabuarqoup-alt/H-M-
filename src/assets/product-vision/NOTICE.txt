@@ -1,0 +1,7 @@
+U²-Net-small by Xuebin Qin et al., Pattern Recognition (2020)
+https://github.com/xuebinqin/U-2-Net
+
+ONNX export distributed by the rembg project and mirrored at
+https://huggingface.co/edgetools/u2netp/tree/25dee37
+
+The model is licensed under Apache License 2.0 (LICENSE.txt).

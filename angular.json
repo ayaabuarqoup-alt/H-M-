@@ -16,9 +16,11 @@
             "tsConfig": "tsconfig.json",
             "outputPath": "dist/hm-angular",
             "assets": [
-              { "glob": "**/*", "input": "src/assets", "output": "assets" }
+              { "glob": "**/*", "input": "src/assets", "output": "assets" },
+              { "glob": "ort-wasm-simd-threaded.mjs", "input": "node_modules/onnxruntime-web/dist", "output": "assets/product-vision" },
+              { "glob": "ort-wasm-simd-threaded.wasm", "input": "node_modules/onnxruntime-web/dist", "output": "assets/product-vision" }
             ],
-            "styles": ["src/styles/styles.css", "src/styles/entry.css", "src/styles/partners.css", "src/factory.css"]
+            "styles": ["src/styles/styles.css", "src/styles/entry.css", "src/styles/partners.css", "src/factory.css", "src/styles/invoice-print.css"]
           },
           "configurations": {
             "development": { "optimization": false, "sourceMap": true },
